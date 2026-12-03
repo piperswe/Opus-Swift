@@ -1,0 +1,85 @@
+#if DRED
+import Foundation
+import XCTest
+@testable import Opus
+
+final class DREDTests: XCTestCase {
+    func testReleaseModelAndLatents() throws {
+        let packet = try Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "dred",withExtension: "packet",subdirectory: "Fixtures")))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "dred",withExtension: "txt",subdirectory: "Fixtures"))
+        let expected = try String(contentsOf: url,encoding: .utf8).split(whereSeparator: \.isWhitespace).map { try XCTUnwrap(Float($0)) }
+        let result = try XCTUnwrap(OpusRedundancy.parse(Array(packet),maximumSamples: 48000,sampleRate: 48000))
+        XCTAssertEqual(result.sampleCount,Int(expected[0]))
+        XCTAssertEqual(result.endOffset,Int(expected[1]))
+        XCTAssertEqual(result.latents.count,Int(expected[2]))
+        XCTAssertEqual(result.frameOffset,Int(expected[3]))
+        let decoded = try result.state+result.latents.flatMap { $0 }+result.features()
+        XCTAssertEqual(decoded.count+4,expected.count)
+        for (i,value) in decoded.enumerated() {
+            XCTAssertEqual(value,expected[i+4],accuracy: i < 19+21*result.latents.count ? 1e-6 : 2e-4,"Element \(i)")
+        }
+    }
+
+    func testRedundancyEncoderParity() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "redundancy",withExtension: "bit",subdirectory: "Fixtures"))
+        let fixture = Array(try Data(contentsOf: url))
+        var cursor = 0
+        for rate in [8000,12000,16000,24000,48000] {
+            for channels in 1...2 {
+                var encoder = try RedundancyEncoder.initial.get()
+                let length = rate/50*channels
+                for frame in 0..<12 {
+                    let pcm = (length*frame..<length*(frame+1)).map { n -> Float in
+                        let sample = (n%317-158)*65 + (n%161-80)*32
+                        return Float(sample)/32768
+                    }
+                    try encoder.process(pcm,rate: rate,channels: channels,delay: 0,active: true)
+                    let payload = encoder.payload(chunks: 6,capacity: 96,q0: 6,delta: 3)
+                    let count = Int(fixture[cursor]); cursor += 1
+                    let expected = fixture[cursor..<cursor+count]
+                    XCTAssertEqual(Array(payload.dropFirst(2)),Array(expected),"Rate \(rate), channels \(channels), frame \(frame)")
+                    cursor += count
+                }
+            }
+        }
+        XCTAssertEqual(cursor,fixture.count)
+    }
+
+    func testEncodedRedundancyAndCopies() throws {
+        var encoder = try OpusEncoder(sampleRate: 16000,channels: 1,bitrate: 64000)
+        try encoder.setRedundancyDuration(20); try encoder.setExpectedLossPercent(20)
+        let frame = (0..<320).map { Float($0%111-55)/120 }
+        for _ in 0..<10 { _ = try encoder.encode(frame) }
+        var copy = encoder
+        let packet = try encoder.encode(frame)
+        XCTAssertEqual(try copy.encode(frame),packet)
+        let redundant = try XCTUnwrap(OpusRedundancy.parse(packet,maximumSamples: 16000,sampleRate: 16000))
+        XCTAssertGreaterThan(redundant.sampleCount,320)
+        var decoder = try OpusDecoder(sampleRate: 16000,channels: 1)
+        XCTAssertEqual(try decoder.decodeInt16(packet).count,320)
+        XCTAssertEqual(decoder.finalRange,encoder.finalRange)
+        let recovered = try decoder.recoverFloat(samples: 320,redundancy: redundant,offset: redundant.sampleCount)
+        XCTAssertEqual(recovered.count,320)
+        XCTAssertTrue(recovered.allSatisfy(\.isFinite))
+    }
+
+    func testRandomDRED() throws {
+        var rng = SeededRandom()
+        let full = ProcessInfo.processInfo.environment["OPUS_FULL_TESTS"] == "1"
+        for _ in 0..<(full ? 10_000_000 : 1000) {
+            let count = Int(rng.next()%201)
+            let packet = (0..<count).map { _ in UInt8(truncatingIfNeeded: rng.next()) }
+            let deferred = rng.next() & 1 != 0
+            do {
+                if let result = try OpusRedundancy.parse(packet,maximumSamples: 48000,sampleRate: 48000) {
+                    if !deferred { _ = try result.features() }
+                    if result.sampleCount > 0 {
+                        XCTAssertEqual(try result.features().count, result.latents.count*80)
+                        XCTAssertGreaterThanOrEqual(result.sampleCount,result.endOffset)
+                    }
+                }
+            } catch OpusError.invalidPacket { continue }
+        }
+    }
+}
+#endif

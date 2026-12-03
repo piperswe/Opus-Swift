@@ -1,0 +1,16 @@
+60 fft dda57b71add3a1c6
+60 ifft a459ddc09a78bce1
+240 mdct 90df50887ea1e802
+240 imdct 8526d113b2f2aff1
+120 fft 1c40dbacf50ae8f6
+120 ifft ad48d32bb5624fd1
+480 mdct e83aabaeef2a405a
+480 imdct 0dfbc5b941798c90
+240 fft fd865da27409f276
+240 ifft d1d64df85cf0cfca
+960 mdct 07cae0925645c930
+960 imdct 31d5159b5380bb85
+480 fft 3ac32a5915dc693a
+480 ifft 8ef84bebb6cbd332
+1920 mdct 808b55a92b6051cb
+1920 imdct 83d2dd0ce784e7e6

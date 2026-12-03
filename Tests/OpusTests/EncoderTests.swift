@@ -1,0 +1,116 @@
+import Foundation
+import XCTest
+@testable import Opus
+
+final class EncoderTests: XCTestCase {
+    func testLowDelayPacketsAcrossRatesAndFrameSizes() throws {
+        for rate in [8000,12000,16000,24000,48000] {
+            for channels in 1...2 {
+                for bitrate in [8000,24000,64000,192000] {
+                    var enc = try OpusEncoder(sampleRate: rate,channels: channels,bitrate: bitrate)
+                    var dec = try OpusDecoder(sampleRate: rate,channels: channels)
+                    for duration in [1,2,4,8,8,4,2,1] {
+                        let count = rate*duration/400
+                        let pcm: [Float] = (0..<count*channels).map {
+                            let time = Float($0/channels)/Float(rate)
+                            let frequency = Float(439+($0%channels)*257)
+                            return Float(0.3)*sin(2*Float.pi*frequency*time)
+                        }
+                        let packet = try enc.encode(pcm)
+                        let decoded = try dec.decodeFloat(packet)
+                        XCTAssertEqual(decoded.count,pcm.count)
+                        XCTAssertTrue(decoded.allSatisfy(\.isFinite))
+                        XCTAssertEqual(dec.finalRange,enc.finalRange,"\(rate)/\(channels) \(bitrate) \(duration)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testSpeechHybridAndCELTTransitions() throws {
+        var e = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 20000,application: .audio)
+        var d = try OpusDecoder(sampleRate: 48000,channels: 2)
+        let pcm = (0..<1920).map { Float(0.25*sin(2*Double.pi*Double($0/2)*331/48000)) }
+        for (rate,mode) in [(20000,OpusMode.silk),(32000,.hybrid),(96000,.celt),(20000,.silk)] {
+            try e.setBitrate(rate)
+            for _ in 0..<4 {
+                let bytes = try e.encode(pcm), packet = try OpusPacket(bytes)
+                XCTAssertEqual(packet.header.mode,mode)
+                XCTAssertEqual(bytes.count,rate/400)
+                let samples = try d.decodeFloat(bytes)
+                XCTAssertEqual(samples.count,pcm.count)
+                XCTAssertTrue(samples.allSatisfy(\.isFinite))
+                XCTAssertGreaterThan(samples.map(abs).max()!,0.1)
+                XCTAssertEqual(e.finalRange,d.finalRange)
+            }
+        }
+    }
+
+    func testEncoderFEC() throws {
+        var e = try OpusEncoder(sampleRate: 16000,channels: 1,bitrate: 48000,application: .voice)
+        e.inBandFEC = true
+        try e.setExpectedLossPercent(20)
+        let pcm = (0..<320).map { Float(0.3*sin(Double($0)*0.07)) }
+        let initial = try e.encode(pcm)
+        _ = try e.encode(pcm)
+        let next = try e.encode(pcm)
+        XCTAssertTrue(try OpusPacket(next).hasInBandFEC)
+        var receiver = try OpusDecoder(sampleRate: 16000,channels: 1)
+        _ = try receiver.decodeInt16(initial)
+        var withoutFEC = receiver
+        let recovered = try receiver.recoverInt16(samples: 320,from: next)
+        XCTAssertNotEqual(recovered,try withoutFEC.recoverInt16(samples: 320))
+        XCTAssertEqual(try receiver.decodeInt16(next).count,320)
+        XCTAssertEqual(receiver.finalRange,e.finalRange)
+    }
+
+    func testLongPacketsAndVariableRate() throws {
+        for mode in [OpusApplication.restrictedLowDelay,.voice] {
+            var e = try OpusEncoder(sampleRate: 48000,channels: 1,bitrate: 64000,application: mode)
+            var d = try OpusDecoder(sampleRate: 48000,channels: 1)
+            for variable in [false,true] {
+                e.variableBitrate = variable
+                for ms in [40,60,80,100,120] {
+                    let pcm = (0..<48*ms).map { Float(sin(Double($0)/19)*0.35) }
+                    let bytes = try e.encode(pcm,maximumBytes: 1276)
+                    XCTAssertLessThanOrEqual(bytes.count,1276)
+                    XCTAssertEqual(try d.decodeFloat(bytes).count,48*ms)
+                    XCTAssertEqual(e.finalRange,d.finalRange)
+                }
+            }
+        }
+    }
+
+    func testDelayAndSignalReconstruction() throws {
+        var enc = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 128000)
+        var dec = try OpusDecoder(sampleRate: 48000,channels: 2)
+        var input = [Float](), output = [Float]()
+        for frame in 0..<25 {
+            let pcm = (0..<1920).map { i -> Float in
+                let t = Double(frame*960+i/2)/48000
+                let frequency: Double = i.isMultiple(of: 2) ? 440 : 790
+                return Float(0.2*sin(t*2*Double.pi*frequency)+0.08*sin(t*2*Double.pi*1455))
+            }
+            input += pcm
+            output += try dec.decodeFloat(enc.encode(pcm))
+        }
+        let aligned = zip(input,output.dropFirst(2*enc.lookahead))
+        var noise = 0.0, energy = 0.0
+        for (x,y) in aligned { energy += Double(x*x); noise += Double((x-y)*(x-y)) }
+        XCTAssertGreaterThan(10*log10(energy/noise),18)
+    }
+
+    func testSilenceAndRejectedFrameLeaveStateReusable() throws {
+        var enc = try OpusEncoder(sampleRate: 48000,channels: 1)
+        var dec = try OpusDecoder(sampleRate: 48000,channels: 1)
+        let silence = [Int16](repeating: 0,count: 960)
+        let packet = try enc.encode(silence)
+        XCTAssertEqual(try dec.decodeInt16(packet),silence)
+        XCTAssertEqual(enc.finalRange,dec.finalRange)
+        var copy = enc
+        XCTAssertThrowsError(try enc.encode([Float.nan]))
+        XCTAssertEqual(try copy.encode(silence),try enc.encode(silence))
+        enc.reset()
+        XCTAssertEqual(try enc.encode(silence),packet)
+    }
+}

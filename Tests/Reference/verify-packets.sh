@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ref=$(cd "${1:?usage: verify-packets.sh BUILT_UPSTREAM_DIRECTORY [SWIFT_BIN_DIR NATIVE_BIN_DIR]}" && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+if [[ $# -eq 3 ]]; then
+    swiftbin=$2
+    native=$3
+else
+    swift build -c release
+    swift build --package-path Native -c release
+    swiftbin=$(swift build -c release --show-bin-path)
+    native=$(swift build --package-path Native -c release --show-bin-path)
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+"${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/corpus.c "$ref/.libs/libopus.a" -lm -o "$tmp/corpus"
+"$tmp/corpus" "$tmp/corpus.pcm" "$tmp/corpus.bit"
+"${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/packet-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference"
+"${CC:-clang}" -ffp-contract=off -INative/Sources/OpusC/include Tests/Reference/packet-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/port"
+"$tmp/reference" < "$tmp/corpus.bit" > "$tmp/expected"
+"$tmp/port" < "$tmp/corpus.bit" > "$tmp/actual"
+cmp "$tmp/expected" "$tmp/actual"
+"${CC:-clang}" -I"$ref/include" Tests/Reference/decoder-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference-decoder"
+"${CC:-clang}" -I"$ref/include" Tests/Reference/decoder-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-decoder"
+"$tmp/reference-decoder" < "$tmp/corpus.bit" > "$tmp/expected-decoder"
+"$tmp/swift-decoder" < "$tmp/corpus.bit" > "$tmp/actual-decoder"
+diff -u "$tmp/expected-decoder" "$tmp/actual-decoder"
+"${CC:-clang}" -I"$ref/include" Tests/Reference/recovery-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference-recovery"
+"${CC:-clang}" -I"$ref/include" Tests/Reference/recovery-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-recovery"
+for fec in 0 1; do
+    "$tmp/reference-recovery" 48000 2 "$fec" < "$tmp/corpus.bit" > "$tmp/reference.pcm"
+    "$tmp/swift-recovery" 48000 2 "$fec" < "$tmp/corpus.bit" > "$tmp/swift.pcm"
+    "$ref/opus_compare" -s "$tmp/reference.pcm" "$tmp/swift.pcm"
+done
+for client in encoder multistream surround; do
+    "${CC:-clang}" -I"$ref/include" "Tests/Reference/$client-client.c" "$ref/.libs/libopus.a" -lm -o "$tmp/ref-$client"
+    "${CC:-clang}" -I"$ref/include" "Tests/Reference/$client-client.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-$client"
+done
+"$tmp/ref-surround" > "$tmp/ref-matrices"
+"$tmp/swift-surround" > "$tmp/swift-matrices"
+cmp "$tmp/ref-matrices" "$tmp/swift-matrices"
+"$tmp/ref-multistream" < "$tmp/corpus.bit" > "$tmp/ref-ms"
+"$tmp/swift-multistream" < "$tmp/corpus.bit" > "$tmp/swift-ms"
+cmp "$tmp/ref-ms" "$tmp/swift-ms"
+for impl in ref swift; do
+    "$tmp/$impl-encoder" < "$tmp/corpus.pcm" > "$tmp/$impl.bit"
+    "$ref/opus_demo" -d 48000 2 "$tmp/$impl.bit" "$tmp/reference.pcm"
+    "$swiftbin/opus_demo" -d 48000 2 "$tmp/$impl.bit" "$tmp/swift.pcm"
+    "$ref/opus_compare" -s "$tmp/reference.pcm" "$tmp/swift.pcm"
+done
+for setting in 'voip 20000' 'voip 32000' 'audio 96000'; do
+    read -r application rate <<<"$setting"
+    "$swiftbin/opus_demo" -e "$application" 48000 2 "$rate" -cbr "$tmp/corpus.pcm" "$tmp/speech.bit"
+    "$ref/opus_demo" -d 48000 2 "$tmp/speech.bit" "$tmp/reference.pcm"
+    "$swiftbin/opus_demo" -d 48000 2 "$tmp/speech.bit" "$tmp/swift.pcm"
+    "$ref/opus_compare" -s "$tmp/reference.pcm" "$tmp/swift.pcm"
+done
+python3 Tests/Reference/compare-tools.py "$ref" "$swiftbin" "$tmp/corpus.bit"
+if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
+    "${CC:-clang}" -O2 -I"$ref/include" "$ref/tests/test_opus_decode.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-decoder"
+    "$tmp/upstream-decoder" 42
+    "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/include" -I"$ref/celt" "$ref/tests/test_opus_api.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-api"
+    "$tmp/upstream-api"
+    "${CC:-clang}" -O2 -DHAVE_LRINTF -DHAVE_LRINT -DFLOATING_POINT -DVAR_ARRAYS -I"$ref/celt" -I"$ref/include" "$ref/tests/test_opus_projection.c" "$ref/src/mapping_matrix.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-projection"
+    "$tmp/upstream-projection"
+    "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/celt" -I"$ref/include" "$ref/tests/test_opus_encode.c" "$ref/tests/opus_encode_regressions.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-encoder"
+    "$tmp/upstream-encoder" 42
+fi

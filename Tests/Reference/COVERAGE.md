@@ -1,0 +1,66 @@
+# Reference provenance and port coverage
+
+## Baselines
+
+`build.sh OPUS_ARCHIVE NEW_DIRECTORY [CONFIGURE_OPTIONS...]` verifies the archive SHA-256, extracts it, builds the scalar C library and tools, runs `make check SEED=42`, and emits the seed-42 corpus. It prints the compiler and machine architecture and retains the configure and test logs in the build directory. The source is the [Opus 1.5.2 release archive](https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz).
+
+| Input or configuration | Value |
+| --- | --- |
+| Release SHA-256 | `65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1` |
+| Pinned Linux userland | linux/amd64, Swift 6.1.3, Clang 17, container `swift@sha256:e38e277944fab5b019177455679ffc4fdb2b19dd7eecf37698e5b6c5e58a1710` |
+| Scalar Linux flags | `-O2 -ffp-contract=off -fno-vectorize -fno-slp-vectorize` |
+| Configure | `--disable-asm --disable-intrinsics --disable-rtcd --disable-shared`, plus `--disable-dependency-tracking` on Linux |
+| Apple baseline | arm64, Apple Clang, `-O2 -ffp-contract=off`, Swift 6.4.4 |
+| Optional C baseline | DRED, DeepPLC, OSCE, custom modes enabled |
+| Vector archive | [RFC 8251 updated vectors](https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz), SHA-256 `6b26a22f9ba87b2b836906a9bb7afec5f8e54d49553b1200382520ee6fedfa55` |
+| Vector members | All 36 member SHA-1 values are in `rfc8251.sha1`. Each bitstream has two accepted reference PCM files. |
+
+The pinned C baseline passed 15 default programs on Linux and macOS. The optional C build passed all 16 programs on both platforms. These results establish reference behavior. The table below describes Swift coverage separately.
+
+`corpus.c` writes 48 stereo frames at 48 kHz, 20 ms each. It uses a seeded linear congruential generator and sawtooth signal. In groups of 12 packets it forces SILK, hybrid, CELT and SILK at 20, 32, 96 and 24 kbit/s. On the pinned Linux build, PCM SHA-256 is `c1eeef70f0c9198bace2a40fd16e374ea002ecba636c37be8e56a3f6f61299b0` and the packet stream SHA-256 is `4071d1cc82bb5c0a9b2907e6024b6ad5583cc265ee44f916bcf215fc74a2683b`. The latter is bundled as `transitions.bit`. Its companion `reference.pcm` contains every 48th interleaved stereo frame from a reference decode, SHA-256 `9e8429f2e1aabdd3323d927d1f129f5dac18a3131103f2bc491d03d85fb8b064`.
+
+`fec.c` uses the 16 kHz mono reference voice encoder at 24 kbit/s, 25% expected packet loss, and deterministic integer input. It selects three consecutive packets ending in a verified LBRR-bearing packet and uses that packet to recover the middle one. The bundled outputs are `fec.bit` (SHA-256 `1819433691134ad4b7f064c456359a576fae45c56160aee4f71aac09e112cb70`) and `fec.pcm` (SHA-256 `f5c5feb266b61ff38dc5cc673452bb9b4389a674f4f3b4b12bcf251a2a420e6b`).
+
+## Upstream cases
+
+Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.
+
+| Upstream test program | Cases and Swift equivalents | Remaining coverage |
+| --- | --- | --- |
+| CELT `test_unit_types` | Signed shift and integer widths → `PrimitiveTests.testTypes` | C host type assumptions have no direct Swift equivalent |
+| CELT `test_unit_entropy` | Uniform integers and raw bits, buffer overfill and priority, patching initial bits, seeded streams and tell values, mixed binary methods → `RangeCoderTests` | Same integer range coder in both configurations |
+| CELT `test_unit_laplace` | Signed Laplace symbols, changing decay, decoded values → `testLaplace` | See deterministic loop in test |
+| CELT `test_unit_cwrs32` | Dimensions, pulse counts, ranks and inverse codebook → `testCWRS` | Alternate small-footprint C implementation |
+| CELT `test_unit_mathops` | Square root, reciprocal, log2, exp2, bit-exact cosine and log2 tangent → `testBandMath` | Fixed arithmetic and integer logarithm sweeps → `testFixedArithmetic` |
+| CELT `test_unit_rotation` | Four spread rotations and reconstruction thresholds → `testRotation` | The fixed-point configuration runs the integer rotations |
+| CELT `test_unit_dft` | Forward and inverse DFT compared to direct sums → `TransformsTests.testDFT` | Includes custom transform sizes and fixed standard-mode hashes in `FixedTransformTests` |
+| CELT `test_unit_mdct` | Forward MDCT, inverse MDCT and TDAC → `TransformsTests.testMDCT` | Includes custom transform sizes and fixed standard-mode hashes in `FixedTransformTests` |
+| SILK `test_unit_LPC_inv_pred_gain` | Orders, coefficient shifts, stability and impulse response → `testLPCStability` | Full iteration count uses `OPUS_FULL_TESTS=1` |
+| `test_opus_api` | `test_dec_api`, `test_msdec_api`, `test_parse`, `test_enc_api`, `test_repacketizer_api` → portions in `DecoderTests`, `EncoderTests`, `PacketsTests` and C clients | Exhaustive argument and control permutations, encoder controls and `test_malloc_fail` |
+| `test_opus_decode` | Initial PLC/reset, all 64 TOCs, loss sequences, exhaustive three-byte checksums, random sizes, mode pairs, repeated pairs, selected packets and soft clip → `UpstreamDecoderTests` | Swift uses deterministic inputs. The original C program also runs independently against the Swift ABI |
+| `test_opus_encode` | Signal reconstruction and CBR low-delay frame sizes, reset and buffer boundaries → `EncoderTests`; multistream and projection → `MultistreamEncoderTests` | `test_encode`, `run_test1`, randomized `fuzz_encoder_settings`, and encoder regressions are incomplete |
+| `test_opus_padding` | Packet padding fields, size limits, multistream pad/unpad → `testPaddingBoundariesAndSubstreamLengths` | Upstream dedicated overflow case |
+| `test_opus_extensions` | Generate success, zero, padding, parse and rejection, repacketizer merge → `testExtensions`, `testExtensionsAcrossMergedPackets` | Seeded parse loop and output ranges in `testRandomExtensionsParse` and `testExtensionOutputRange`. Swift array slices enforce nonnegative sizes |
+| `test_opus_projection` | Matrix multiplication and channel routing → `testMultistreamChannelMappingAndProjection`; layout creation and roundtrip → `testProjectionLayouts` | Full creation argument sweep and upstream encoded signal cases |
+| `test_opus_dred` | `test_random_dred` → `DREDTests.testRandomDRED`, including 10,000,000 seeded packets in full mode | Model, encoder, copy and recovery checks use release fixtures and the C compatibility library |
+
+The separate encoder regression cases in `tests/opus_encode_regressions.c` still require Swift equivalents: `celt_ec_internal_error`, `mscbr_encode_fail10`, `mscbr_encode_fail`, `surround_analysis_uninit`, `ec_enc_shrink_assert`, `ec_enc_shrink_assert2`, and `silk_gain_assert`.
+
+## Independent checks
+
+* `verify-packets.sh BUILT_REFERENCE [SWIFT_BIN NATIVE_BIN]` compiles C clients against the release headers, runs the two libraries separately, checks packet framing and copied state, and compares decoder PCM and CLI behavior.
+* `check-vectors.py SWIFT_OPUS_DEMO C_OPUS_COMPARE VECTOR_DIRECTORY` verifies the full fixture manifest and runs 120 comparisons. The Swift demo checks each nonzero final range. The C quality metric selects either accepted reference output according to the upstream rule.
+* `encoder-parity.py C_OPUS_DEMO SWIFT_OPUS_DEMO CORPUS_PCM` checks the encoded bytes and ranges independently of decoding. A mismatch reports the frame, settings, byte offset, sizes and both ranges.
+* `apple-simulators.sh` builds the Swift library for the iOS, tvOS, watchOS and visionOS simulators. `downstream.sh` builds and runs a fresh SwiftPM consumer.
+
+## Custom modes and fixed-point fixtures
+
+`verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.
+
+## Neural fixtures
+
+`model-fixtures.py` splits the upstream `dump_weights_blob` output at its model boundaries. The three `weights.bin` resources retain the release record headers, tensor data and padding. The script also packs the loss-generator arrays from `dnn/lossgen_data.c`. `verify-neural.sh` compares the concatenated weights byte for byte against the release utility.
+
+`dred-fixture.c` generates the packet and feature values in `dred.packet` and `dred.txt`. `dred-encoder-fixture.c` produces `redundancy.bit`, 120 records from the recurrent redundancy encoder at all five rates and both channel counts. Each record has a one-byte length and raw extension data. Ordinary Swift tests consume these fixtures offline.
+
+`verify-neural.sh BUILT_FEATURE_REFERENCE SWIFT_BIN NATIVE_BIN` links `dnn/nnet_default.c` with the architecture-specific activation and matrix paths disabled. It compares 10,000 loss-generator decisions, the three FARGAN demo modes, the three inference modes of `dump_data`, six combinations of concealment and enhancement, and independent copies of live C state. In full mode it also runs the unmodified upstream DRED test against the Swift library. The five-million-frame training runs in `dump_data` have not been compared.

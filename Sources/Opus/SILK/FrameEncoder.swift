@@ -1,0 +1,166 @@
+// Floating-point analysis with the 1.5.2 SILK codebooks and entropy representation.
+import Foundation
+
+struct SILKFrameEncoder: Sendable {
+    typealias T = SILKTables
+    var memory = Array(repeating: [Float](repeating: 0,count: 16),count: 2)
+    var gainIndex = [10,10]
+    var previousMid = [Float]()
+
+    // Select a stable first-stage line spectral frequency codebook entry by its
+    // prediction error on this frame. The residual quantizer feeds reconstructed
+    // samples back into the predictor, as the decoder does.
+    private static func prediction(_ input: [Float], previous: [Float], wide: Bool, complexity: Int) -> (Int,[Float]) {
+        let order = wide ? 16 : 10
+        let x = previous+input
+        let lpc = wide ? widePredictors : narrowPredictors
+        var best = 0, minimum = Float.infinity
+        for index in stride(from: 0, to: lpc.count, by: complexity >= 6 ? 1 : (complexity >= 3 ? 2 : 4)) {
+            let a = lpc[index]
+            var error: Float = 0
+            for j in stride(from: 16,to: x.count,by: 2) {
+                var pred: Float = 0
+                for k in 0..<order { pred += a[k]*x[j-1-k] }
+                let residual = x[j]-pred
+                error += residual*residual
+            }
+            if error < minimum { minimum = error; best = index }
+        }
+        return (best,lpc[best])
+    }
+
+    private static func predictors(wide: Bool) -> [[Float]] {
+        let order = wide ? 16 : 10, cb = wide ? T.NLSF_CB1_WB_Q8 : T.NLSF_CB1_NB_MB_Q8
+        let spacing = wide ? T.NLSF_DELTA_MIN_WB_Q15 : T.NLSF_DELTA_MIN_NB_MB_Q15
+        return (0..<32).map { index in
+            let f = SILKLinearPrediction.stabilize(cb[order*index..<order*(index+1)].map { $0*128 },spacing: spacing)
+            return SILKLinearPrediction.coefficients(f).map { Float($0)/4096 }
+        }
+    }
+    private static let widePredictors = predictors(wide: true)
+    private static let narrowPredictors = predictors(wide: false)
+
+    private static let levels = (0..<64).map { index -> Float in
+        let log = 2090+((1907825*index) >> 16), fract = log&127
+        let base = 1 << (log >> 7)
+        let scaled = base+(base >> 7)*(fract+((fract*(128-fract) * -174) >> 16))
+        return Float(min(Int(Int32.max),scaled))/65536
+    }
+
+    private func component(_ input: [Float], channel: Int, rate: Int, gain: Int, active: Bool,
+                           candidate: (Int,[Float]), penalty: Float = 0, coder: inout RangeEncoder) -> [Float] {
+        let index = candidate.0, a = candidate.1, order = a.count, subframes = input.count/(5*rate)
+        let type = active ? 1 : 0
+        coder.silkSymbol(0,active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
+        coder.silkSymbol(gain/8,T.gain_iCDF,offset: 8*type)
+        coder.silkSymbol(gain%8,T.uniform8_iCDF)
+        for _ in 1..<subframes { coder.silkSymbol(4,T.delta_gain_iCDF) }
+        let wide = rate == 16
+        coder.silkSymbol(index,wide ? T.NLSF_CB1_iCDF_WB : T.NLSF_CB1_iCDF_NB_MB)
+        let selection = wide ? T.NLSF_CB2_SELECT_WB : T.NLSF_CB2_SELECT_NB_MB
+        let tables = wide ? T.NLSF_CB2_iCDF_WB : T.NLSF_CB2_iCDF_NB_MB
+        for i in 0..<order {
+            let selector = selection[(index*order+i)/2] >> ((i&1)*4)
+            coder.silkSymbol(4,tables,offset: ((selector >> 1)&7)*9)
+        }
+        if subframes == 4 { coder.silkSymbol(4,T.NLSF_interpolation_factor_iCDF) }
+        coder.silkSymbol(0,T.uniform4_iCDF)
+        let step = Self.levels[gain]
+        var seed: Int32 = 0, history = memory[channel], pulses = [Int]()
+        for x in input {
+            var pred: Float = 0
+            for k in a.indices { pred += a[k]*history[history.count-k-1] }
+            seed = seed &* 196314165 &+ 907633515
+            let sign: Float = seed < 0 ? -1 : 1
+            let target = (x-pred)*sign/step-100/1024
+            let biased = max(0,abs(target)+80/1024-penalty)
+            let magnitude = min(31,Int(biased.rounded()))
+            let pulse = target < 0 ? -magnitude : magnitude
+            seed = seed &+ Int32(pulse)
+            let q = Float(pulse*1024-pulse.signum()*80+100)/1024
+            history.append(min(32767,max(-32768,pred+step*sign*q)))
+            pulses.append(pulse)
+        }
+        coder.silkPulses(pulses,type: type,offset: 0)
+        return Array(history.suffix(16))
+    }
+
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, budget: Int, fec: Bool) throws -> (UInt8,RangeEncoder) {
+        let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
+        let duration = pcm.count/channels*1000/sampleRate
+        let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
+        var signals = Array(repeating: [Float](),count: channels)
+        for i in 0..<count {
+            let start = i*sampleRate/(1000*rate), end = (i+1)*sampleRate/(1000*rate)
+            func average(_ ch: Int) -> Float {
+                var sum: Float = 0
+                for j in start..<end { sum += min(1,max(-1,pcm[j*channels+ch])) }
+                return 32768*sum/Float(end-start)
+            }
+            let left = average(0)
+            if channels == 1 { signals[0].append(left) }
+            else {
+                let right = average(1)
+                signals[0].append((left+right)*0.5); signals[1].append((left-right)*0.5)
+            }
+        }
+        var active = signals.map { $0.contains { abs($0)>1 } }
+        let midOnly = channels == 2 && (!active[1] || budget*8 < count*3)
+        if midOnly { active[1] = false }
+        var coder = RangeEncoder(capacity: capacity)
+        let hasFEC = fec && previousMid.count == count && previousMid.contains { abs($0)>1 }
+        for (ch,flag) in active.enumerated() {
+            coder.encodeBit(flag,logProbability: 1); coder.encodeBit(ch == 0 && hasFEC,logProbability: 1)
+        }
+        if hasFEC {
+            if channels == 2 {
+                coder.silkSymbol(12,T.stereo_pred_joint_iCDF)
+                for _ in 0..<2 { coder.silkSymbol(1,T.uniform3_iCDF); coder.silkSymbol(2,T.uniform5_iCDF) }
+                coder.silkSymbol(1,T.stereo_only_code_mid_iCDF)
+            }
+            let prior = SILKFrameEncoder()
+            let coefficients = Self.prediction(previousMid,previous: prior.memory[0],wide: rate == 16,complexity: complexity)
+            let gain = min(63,gainIndex[0]+10)
+            _ = prior.component(previousMid,channel: 0,rate: rate,gain: gain,active: true,candidate: coefficients,penalty: 1.75,coder: &coder)
+        }
+        if channels == 2 {
+            coder.silkSymbol(12,T.stereo_pred_joint_iCDF)
+            for _ in 0..<2 { coder.silkSymbol(1,T.uniform3_iCDF); coder.silkSymbol(2,T.uniform5_iCDF) }
+            if !active[1] { coder.silkSymbol(midOnly ? 1 : 0,T.stereo_only_code_mid_iCDF) }
+        }
+        let coded = midOnly ? 1 : channels
+        for ch in 0..<coded {
+            let target = signals[ch], coefficients = Self.prediction(target,previous: memory[ch],wide: rate == 16,complexity: complexity)
+            let limit = coder.tell+(budget*8-3-coder.tell)/(coded-ch)
+            var low = max(0,gainIndex[ch]-16), high = 63
+            var best: (RangeEncoder,[Float],Int)?
+            while low <= high {
+                let gain = (low+high)/2
+                var trial = coder
+                let history = component(target,channel: ch,rate: rate,gain: gain,active: active[ch],candidate: coefficients,coder: &trial)
+                if !trial.failed && trial.tell <= limit {
+                    best = (trial,history,gain); high = gain-1
+                } else { low = gain+1 }
+            }
+            if best == nil {
+                // At low bitrates trade small residuals for fewer coded pulses.
+                // Keep the dither noise floor low by limiting the absolute gain.
+                let peak = target.reduce(Float.zero) { max($0,abs($1)) }
+                let sparseGain = max(gainIndex[ch]-16,Self.levels.firstIndex { $0 >= peak*0.2 } ?? 63)
+                for penalty: Float in [0.5,1,2,4,8,16] {
+                    var trial = coder
+                    let history = component(target,channel: ch,rate: rate,gain: sparseGain,active: active[ch],
+                                            candidate: coefficients,penalty: penalty,coder: &trial)
+                    if !trial.failed && trial.tell <= limit {
+                        best = (trial,history,sparseGain)
+                        break
+                    }
+                }
+            }
+            guard let best else { throw OpusError.bufferTooSmall }
+            coder = best.0; memory[ch] = best.1; gainIndex[ch] = best.2
+        }
+        previousMid = signals[0]
+        return (header,coder)
+    }
+}

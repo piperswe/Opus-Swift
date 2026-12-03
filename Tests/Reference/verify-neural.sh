@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The caller builds both Swift packages with --traits DRED,OSCE.
+set -euo pipefail
+ref=$(cd "${1:?usage: verify-neural.sh BUILT_FEATURE_REFERENCE SWIFT_BIN NATIVE_BIN}" && pwd)
+bin=$(cd "${2:?missing Swift bin directory}" && pwd)
+native=$(cd "${3:?missing Native bin directory}" && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$root"
+cc=${CC:-clang}
+flags=(-O2 -ffp-contract=off -DDISABLE_NEON -U__SSE2__ -U__AVX__ -DHAVE_CONFIG_H "-I$ref" "-I$ref/include" "-I$ref/celt" "-I$ref/dnn")
+# vec.h selects a SIMD path from compiler macros independently of configure.
+"$cc" "${flags[@]}" -c "$ref/dnn/nnet_default.c" -o "$tmp/scalar.o"
+"$cc" "${flags[@]}" Tests/Reference/dred-encoder-fixture.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/extension-encoder"
+"$tmp/extension-encoder" > "$tmp/redundancy.bit"
+cmp Tests/OpusTests/Fixtures/redundancy.bit "$tmp/redundancy.bit"
+for demo in fargan_demo dump_data; do
+    "$cc" "${flags[@]}" "$ref/dnn/$demo.c" "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/$demo"
+done
+"$cc" "${flags[@]}" "$ref/dnn/lossgen_demo.c" "$ref/dnn/lossgen.c" "$ref/dnn/lossgen_data.c" -lm -o "$tmp/lossgen_demo"
+"$tmp/lossgen_demo" 15 10000 > "$tmp/reference.loss"
+"$bin/lossgen_demo" 15 10000 > "$tmp/swift.loss"
+cmp "$tmp/reference.loss" "$tmp/swift.loss"
+mkdir "$tmp/original" "$tmp/port"
+(cd "$tmp/original" && "$ref/dump_weights_blob")
+(cd "$tmp/port" && "$bin/dump_weights_blob")
+cmp "$tmp/original/weights_blob.bin" "$tmp/port/weights_blob.bin"
+"$cc" "${flags[@]}" Tests/Reference/deep-client.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/reference-deep"
+"$cc" -I"$ref/include" Tests/Reference/deep-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-deep"
+python3 Tests/Reference/compare-speech.py "$tmp" "$bin" "$root/Tests/OpusTests/Fixtures"
+if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
+    "$cc" -O2 -I"$ref/include" "$ref/tests/test_opus_dred.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/test-dred"
+    "$tmp/test-dred" 42
+fi
