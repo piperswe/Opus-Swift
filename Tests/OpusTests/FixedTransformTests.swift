@@ -4,6 +4,48 @@ import XCTest
 @testable import Opus
 
 final class FixedTransformTests: XCTestCase {
+    func testTransientAnalysis() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-transient", withExtension: "txt", subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        var seed: UInt32 = 42
+        var row = 0
+        for lm in 0...3 {
+            let length = 120 + (120 << lm)
+            for frame in 0..<96 {
+                let input = (0..<(1+frame%2)).map { channel in
+                    let onset = length*(1+(frame+channel*3)%7)/8
+                    return (0..<length).map { i -> Float in
+                        seed = 1664525 &* seed &+ 1013904223
+                        var x = Int(seed >> 16)-32768
+                        if frame%12 == 0 { x = 0 }
+                        else if frame%12 == 1 { x = i == onset ? 32767 : 0 }
+                        else if i < onset { x >>= (frame/2)%14 }
+                        return Float(x) + Float(i%8)/8
+                    }
+                }
+                for weak in [false, true] {
+                    let result = CELTTransientAnalysis.measure(input, weak: weak)
+                    let expected = rows[row].split(separator: " ").compactMap { Int($0) }
+                    XCTAssertEqual([result.transient ? 1 : 0, Int(result.estimate*16384),
+                                    result.channel, result.weakTransient ? 1 : 0], expected,
+                                   "lm \(lm), frame \(frame), weak \(weak)")
+                    row += 1
+                }
+            }
+        }
+        XCTAssertEqual(row, rows.count)
+    }
+
+    func testSpectralOnsetTruncatesMeanIncreaseToQ10() {
+        let previous = [Float](repeating: 0, count: 42)
+        var current = [Float](repeating: 1, count: 42)
+        for delta in [35, 36] {
+            current[2] = 1 + Float(delta)/1024
+            XCTAssertEqual(CELTTransientAnalysis.spectralOnset(current: current, previous: previous,
+                           bands: 0..<21, stride: 21, channels: 2), delta == 36)
+        }
+    }
+
     func testCoarseEnergyTrials() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-coarse-energy",withExtension: "txt",subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")
