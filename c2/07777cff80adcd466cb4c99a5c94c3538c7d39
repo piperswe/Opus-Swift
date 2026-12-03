@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_fc090063a456fd::t_67dd74a6c66a1d 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c207777cff80adcd466cb4c99a5c94c3538c7d39",
+  "prompts": {},
+  "sessions": {
+    "s_fc090063a456fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c90-b25b-7a62-9a85-788a5f67b708",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
