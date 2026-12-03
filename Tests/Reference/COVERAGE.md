@@ -107,6 +107,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-vbr.c` calls the upstream bitrate target calculation and replays the rate reservoir for 1,536 frames. The fixture compares targets, byte limits, drift and reservoir levels across the transition to the long-running smoothing coefficient.
 
+`fixed-stereo-allocation.c` follows 512 frames of stereo savings, allocation trim, pulse spreading, tap selection and high-frequency history, including correlated and inverted channels.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

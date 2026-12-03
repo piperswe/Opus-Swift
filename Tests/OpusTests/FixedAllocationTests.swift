@@ -4,6 +4,44 @@ import XCTest
 @testable import Opus
 
 final class FixedAllocationTests: XCTestCase {
+    func testStereoTrimAndSpreadingDecisions() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-stereo-allocation", withExtension: "txt", subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        var seed: UInt32 = 42
+        func draw() -> UInt32 {
+            seed = seed &* 1664525 &+ 1013904223
+            return seed
+        }
+        var allocation = EncoderAllocation(), prefilter = CELTPrefilter()
+        for frame in 0..<512 {
+            let lm = frame%4, channels = 1+frame/4%2, end = 13+frame%9
+            let weights = (0..<21).map { _ in 1 << Int(draw()%6) }
+            let energies = (0..<42).map { _ in Float(Int(draw()%25000)-17000)/1024 }
+            var spectrum = [[Float]]()
+            for ch in 0..<channels {
+                var bins = [Float]()
+                for i in 0..<(120 << lm) {
+                    let x = (Int(draw() >> 17)-16384) >> (frame/8%6)
+                    if ch == 1 && frame%3 != 0 {
+                        bins.append(frame%3 == 1 ? spectrum[0][i] : -spectrum[0][i])
+                    } else { bins.append(Float(x)/16384) }
+                }
+                spectrum.append(bins)
+            }
+            allocation.intensity = frame*7%(end+1)
+            let dual = allocation.dualStereo(spectrum, geometry: .standard, lm: lm)
+            let trim = allocation.trim(spectrum, logEnergy: energies, bands: 0..<end, geometry: .standard,
+                equivalentRate: 32000+frame*313%96000, lm: lm, tfEstimate: Float(frame*157%16385)/16384,
+                toneSlope: frame%3 == 0 ? nil : Float(frame%128-64)/128, surround: Float(frame*67%2049-1024)/1024)
+            allocation.chooseSpread(spectrum, complexity: 10, capacity: 100, geometry: .standard,
+                bands: 0..<end, lm: lm, transient: false, weights: weights, prefilter: &prefilter, updatePitch: frame%3 == 1)
+            let state = [dual ? 1 : 0, trim, Int(allocation.stereoSaving*256), allocation.spread.rawValue,
+                         allocation.tonalAverage, prefilter.highFrequencyAverage, prefilter.tapDecision]
+            XCTAssertEqual(state, rows[frame].split(separator: " ").compactMap { Int($0) }, "frame \(frame)")
+        }
+        XCTAssertEqual(rows.count, 512)
+    }
+
     func testVariableBitrateTargetsAndReservoir() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-vbr", withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
