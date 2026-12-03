@@ -1,0 +1,43 @@
+Package.swift
+  s_321ba37b581bb5::t_a8f1ec0a5b0c8e 20
+README.md
+  s_321ba37b581bb5::t_da5fa2e79c6297 7
+Sources/Opus/MultistreamEncoder.swift
+  s_321ba37b581bb5::t_b0ca3ddea20265 232,246-247
+Sources/Opus/SurroundAnalysis.swift
+  s_321ba37b581bb5::t_a3bdf42b04a412 12-15,25-30,33,45-47,49-53,57,59,64-65,67-69,71,73,77-80,83,87,89,104-106,108,135-141,146-153,155,171
+Tests/OpusTests/Fixtures/fixed-surround-analysis.txt
+  s_321ba37b581bb5::t_2d82a54ac3a46e 1-30
+Tests/OpusTests/Fixtures/fixed-surround-packets.txt
+  s_321ba37b581bb5::t_b14b5fad615bf5 1-480
+Tests/OpusTests/SurroundAnalysisTests.swift
+  s_321ba37b581bb5::t_b501fd81869ef3 6-10,12,27-28,38
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_3eb73fa67855e3 90
+Tests/Reference/surround-analysis.c
+  s_321ba37b581bb5::t_ca81739050c94b 2,5,10,13,16-22,31-33,42-44,46
+Tests/Reference/surround-packets.c
+  s_321ba37b581bb5::t_39f22b9c4ada1c 6,8-14,34-39
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_6f3245af8312cf 62
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_253139366e156e 36
+Tests/Reference/verify-surround.sh
+  s_321ba37b581bb5::t_b2b7d063cb583f 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e37da428425639c55431bfc0fbce8ed11fbe6b0c",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
