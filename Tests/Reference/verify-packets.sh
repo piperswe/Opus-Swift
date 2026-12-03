@@ -156,6 +156,7 @@ python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$swiftbin/opus_demo"
 python3 Tests/Reference/check-repacketizer.py "$ref/repacketizer_demo" "$swiftbin/repacketizer_demo"
 python3 Tests/Reference/check-demo-options.py "$ref/opus_demo" "$swiftbin/opus_demo"
 python3 Tests/Reference/check-demo-streams.py "$ref/opus_demo" "$swiftbin/opus_demo" "$tmp/corpus.bit"
+python3 Tests/Reference/check-compare.py "$ref" "$swiftbin"
 python3 Tests/Reference/compare-tools.py "$ref" "$swiftbin" "$tmp/corpus.bit"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
     python3 Tests/Reference/encoder-settings.py "$ref" > "$tmp/encoder-settings.txt"

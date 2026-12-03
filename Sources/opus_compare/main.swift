@@ -9,11 +9,24 @@ private struct ComparisonError: Error, CustomStringConvertible {
     init(_ message: String) { description = message }
 }
 
-private func pcm(_ path: String, channels: Int) throws -> [Float] {
-    let data = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-    let byteCount = data.count / (2 * channels) * (2 * channels)
-    return stride(from: 0, to: byteCount, by: 2).map {
-        Float(Int16(bitPattern: UInt16(data[$0]) | UInt16(data[$0 + 1]) << 8))
+private func openPCM(_ path: String) throws -> UnsafeMutablePointer<FILE> {
+    guard let file = fopen(path, "rb") else { throw ComparisonError("Error opening '\(path)'.") }
+    return file
+}
+
+private func pcm(_ file: UnsafeMutablePointer<FILE>, channels: Int) -> [Float] {
+    let frameBytes = 2 * channels
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    var samples = [Float]()
+    while true {
+        let frames = buffer.withUnsafeMutableBytes {
+            fread($0.baseAddress, frameBytes, $0.count / frameBytes, file)
+        }
+        if frames == 0 { return samples }
+        for i in stride(from: 0, to: frames * frameBytes, by: 2) {
+            let bits = UInt16(buffer[i]) | UInt16(buffer[i + 1]) << 8
+            samples.append(Float(Int16(bitPattern: bits)))
+        }
     }
 }
 
@@ -66,10 +79,11 @@ private func compare(reference: [Float], decoded: [Float], channels: Int, rate: 
     let bins = bands[bandCount]
     let limit = bins - (rate == 48000 || rate == 12000 ? 0 : 3)
     let length = reference.count / channels
-    guard length == decoded.count / channels * downsample else {
-        throw ComparisonError("Sample counts do not match.")
+    let decodedLength = decoded.count / channels * downsample
+    guard length == decodedLength else {
+        throw ComparisonError("Sample counts do not match (\(length)!=\(decodedLength)).")
     }
-    guard length >= 480 else { throw ComparisonError("Insufficient sample data.") }
+    guard length >= 480 else { throw ComparisonError("Insufficient sample data (\(length)<480).") }
     let frames = 1 + (length - 480) / 120
     let fullSpectrum = Spectrum(downsample: 1)
     let lowerSpectrum = Spectrum(downsample: downsample)
@@ -130,22 +144,30 @@ private func compare(reference: [Float], decoded: [Float], channels: Int, rate: 
 
 private func run() throws -> Bool {
     var arguments = CommandLine.arguments.dropFirst()
+    let usage = ComparisonError("Usage: \(CommandLine.arguments[0]) [-s] [-r rate2] <file1.sw> <file2.sw>")
+    guard (2...5).contains(arguments.count) else { throw usage }
     var channels = 1
     var rate = 48000
     if arguments.first == "-s" { channels = 2; arguments = arguments.dropFirst() }
     if arguments.first == "-r" {
         arguments = arguments.dropFirst()
-        guard let arg = arguments.first, let hz = Int(arg), [8000,12000,16000,24000,48000].contains(hz)
-        else { throw ComparisonError("Sampling rate must be 8000, 12000, 16000, 24000, or 48000") }
-        rate = hz
+        guard let arg = arguments.first else { throw usage }
+        rate = Int(atoi(arg))
+        guard [8000,12000,16000,24000,48000].contains(rate) else {
+            throw ComparisonError("Sampling rate must be 8000, 12000, 16000, 24000, or 48000")
+        }
         arguments = arguments.dropFirst()
     }
-    guard arguments.count == 2 else { throw ComparisonError("Usage: opus_compare [-s] [-r rate2] <file1.sw> <file2.sw>") }
-    var reference = try pcm(arguments.first!, channels: 2)
+    guard let first = arguments.first, let second = arguments.dropFirst().first else { throw usage }
+    let input = try openPCM(first)
+    defer { fclose(input) }
+    let output = try openPCM(second)
+    defer { fclose(output) }
+    var reference = pcm(input, channels: 2)
     if channels == 1 {
         reference = stride(from: 0, to: reference.count, by: 2).map { 0.5 * (reference[$0] + reference[$0 + 1]) }
     }
-    let error = try compare(reference: reference, decoded: pcm(arguments.last!, channels: channels),
+    let error = try compare(reference: reference, decoded: pcm(output, channels: channels),
                             channels: channels, rate: rate)
     let quality = Float(100 * (1 - 0.5 * log(1 + error) / log(1.13)))
     let message = quality < 0

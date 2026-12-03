@@ -15,33 +15,13 @@ def run(tool, *args):
 
 with tempfile.TemporaryDirectory() as directory:
     work = pathlib.Path(directory)
-    pcm = work / "stereo.pcm"
-    samples = [((i * 971) % 65536) - 32768 for i in range(2 * 960)]
-    pcm.write_bytes(struct.pack("<1920h", *samples))
-    for rate in (8000, 12000, 16000, 24000, 48000):
-        step = 48000 // rate
-        for channels in (1, 2):
-            for attenuation in (1, 2, 100):
-                candidate = []
-                for i in range(0, len(samples), 2 * step):
-                    pair = samples[i : i + 2]
-                    if channels == 1:
-                        pair = [int(sum(pair) / 2)]
-                    candidate.extend(int(x / attenuation) for x in pair)
-                decoded = work / "decoded.pcm"
-                decoded.write_bytes(struct.pack(f"<{len(candidate)}h", *candidate))
-                args = (["-s"] if channels == 2 else []) + ["-r", str(rate), pcm, decoded]
-                expected = run(reference / "opus_compare", *args)
-                actual = run(swift / "opus_compare", *args)
-                if actual != expected:
-                    raise SystemExit(f"comparison mismatch at {rate} Hz, {channels} ch: {actual} vs {expected}")
     for options in ([], ["-split"], ["-merge", "2"], ["-merge", "3", "-split"]):
         expected, actual = work / "expected.bit", work / "actual.bit"
         a = run(reference / "repacketizer_demo", *options, corpus, expected)
         b = run(swift / "repacketizer_demo", *options, corpus, actual)
         if a != b or expected.read_bytes() != actual.read_bytes():
             raise SystemExit(f"repacketizer mismatch for {options}: {a} vs {b}")
-print("30 PCM comparisons and four repacketizer transcripts match")
+print("Four repacketizer transcripts match")
 
 # Feed the Swift CELT encoder's bitstream (including per-record entropy ranges)
 # directly to the independent reference decoder, then compare the two PCM outputs.
