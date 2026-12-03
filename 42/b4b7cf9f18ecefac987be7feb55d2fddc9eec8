@@ -1,0 +1,46 @@
+Sources/Opus/SILK/SideInformation.swift
+  s_321ba37b581bb5::t_786a21978cee5d 48
+Sources/Opus/SILK/BurgPrediction.swift
+  s_321ba37b581bb5::t_dd7f242f4a48ac 1-100
+Sources/Opus/SILK/SpectralFrequencies.swift
+  s_321ba37b581bb5::t_dd7f242f4a48ac 1-78
+Tests/OpusTests/Fixtures/lpc-analysis.txt
+  s_321ba37b581bb5::t_56927b943b8d1d 1-6
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_786a21978cee5d 82-83
+Sources/Opus/SILK/Tables.swift
+  s_321ba37b581bb5::t_4e1bf464fc382f 41-62
+Sources/Opus/Speech/Burg.swift
+  s_321ba37b581bb5::t_dd7f242f4a48ac 9
+Sources/Opus/SILK/SpectralQuantizer.swift
+  s_321ba37b581bb5::t_786a21978cee5d 4,58-71,73-74,79-94,138
+  s_321ba37b581bb5::t_4e1bf464fc382f 1-3,5-57,72,75-78,95-137,139-142
+Tests/Reference/lpc-analysis.c
+  s_321ba37b581bb5::t_56927b943b8d1d 1-51
+Sources/Opus/SILK/VoiceActivity.swift
+  s_321ba37b581bb5::t_4e1bf464fc382f 28
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_b7dd34b33e7bf2 617,619,644,704
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_447ad5c2e1c562 7,15-17,20-29,31-39,50-51,63-65,93,95,100,118-119,121,136,147,177
+Tests/OpusTests/SpectralAnalysisTests.swift
+  s_321ba37b581bb5::t_42a20bc200a309 1-41
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_e7a46ab7022211 24-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "42b4b7cf9f18ecefac987be7feb55d2fddc9eec8",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
