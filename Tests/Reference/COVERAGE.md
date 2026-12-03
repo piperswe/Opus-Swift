@@ -100,9 +100,11 @@ Run `python3 Tests/Reference/encoder-settings.py BUILT_REFERENCE --compare-libra
 
 On macOS arm64 at codec revision `38cc023`, 370,802 of 399,055 records matched. All records matched in 147 of 200 configurations. Configuration 12 first differed at frame 0, an 80 ms, 8 kHz mono packet at 6 kbit/s with DTX and DRED enabled. The scalar release produced 50 bytes with final range `099d3a0f`. Swift produced 44 bytes with final range `0084107e`.
 
-With the per-channel CELT bitrate limit and repeated SILK prefill on transitions to long packets, 391,577 of 399,055 records match on macOS arm64. All records match in 174 configurations, including the first 131,824 records across configurations 1–46. Configuration 47 first differs at frame 9. Both encoders emit a 236-byte packet with final range `1d4fc700`. The first different byte is at offset 7. The encoder is using 120 ms, 48 kHz mono VoIP with music signalling, 16 kbit/s constrained VBR and complexity 10.
+At `45c8659`, with the per-channel CELT bitrate limit and repeated SILK prefill on transitions to long packets, 391,577 of 399,055 records matched on macOS arm64. All records match in 174 configurations, including the first 131,824 records across configurations 1–46. Configuration 47 first differs at frame 9. Both encoders emit a 236-byte packet with final range `1d4fc700`. The first different byte is at offset 7. The encoder is using 120 ms, 48 kHz mono VoIP with music signalling, 16 kbit/s constrained VBR and complexity 10.
 
 The `silence-transition.c --rate-switch` reference generates 96 mono packets at 8 kHz, repeatedly switching between 2.5 ms maximum-rate CELT and 6 kbit/s SILK at 80, 100 and 120 ms. `testMaximumRateCELTToLongSILKPackets` compares every packet byte and final range in the floating-point and fixed-point builds.
+
+Using detected bandwidth for CELT band allocation and saving the coded intensity yields 399,047 matching records across all 399,055 packets on macOS arm64. All frames match in 196 of 200 configurations. The eight differences occur at configuration 50 frame 0, configuration 51 frames 0, 1 and 3, configuration 136 frames 335, 337 and 338, and configuration 141 frame 0. The first differing packet is 77 bytes in both encoders, with final range `604cc400` and first different byte at offset 21. The separate `channel-transition.c --intensity` corpus forces stereo to mono and back at 16 kHz and compares all 61 packets and final ranges in both arithmetic configurations.
 
 ### Encoder regression cases
 

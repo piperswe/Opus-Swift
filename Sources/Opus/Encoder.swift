@@ -113,7 +113,8 @@ public struct OpusEncoder: Sendable {
     public var variableBitrate = false
     public var constrainedVariableBitrate = false
     private var vbr = CELTVariableBitrate()
-    private var spectralInfo: TonalityAnalysis.Spectrum?
+    private var frameAnalysis: TonalityAnalysis.Result?
+    private var spectralInfo: TonalityAnalysis.Spectrum? { frameAnalysis?.spectrum }
     public mutating func setExpectedLossPercent(_ percent: Int) throws {
         guard (0...100).contains(percent) else { throw OpusError.badArgument }
         expectedLossPercent = percent
@@ -167,7 +168,7 @@ public struct OpusEncoder: Sendable {
         prefilter = CELTPrefilter()
         celtRange = 0; overlapPeak = 0
         consecutiveTransients = 0
-        vbr = CELTVariableBitrate(); spectralInfo = nil
+        vbr = CELTVariableBitrate(); frameAnalysis = nil
     }
 
     public mutating func reset() {
@@ -360,7 +361,7 @@ public struct OpusEncoder: Sendable {
                                          first: Bool, last: Bool, firstActive: Bool) throws -> [UInt8] {
         let count = pcm.count/channels
         let activity = silent ? false : info.map { $0.activity >= 0.1 || peakSignalEnergy < 316.23*Self.energy(pcm) }
-        spectralInfo = info?.spectrum
+        frameAnalysis = info
         quietDuration = discontinuousTransmission && activity == false ? quietDuration+count*2000/sampleRate : 0
         let suppress = quietDuration > 400 && quietDuration <= 1200
         if quietDuration > 1200 { quietDuration = 400 }
@@ -1026,9 +1027,20 @@ public struct OpusEncoder: Sendable {
         }
         let bitsAvailable = budget*8-coder.tellFractional-1
         let anti = transient && lm >= 2 && bitsAvailable >= 8*(lm+2) ? 8 : 0
+        var signalBandwidth = end-1
+        if let detected = frameAnalysis?.bandwidth {
+            let minimum: Int
+            if equivalentRate < 32000*c { minimum = 13 }
+            else if equivalentRate < 48000*c { minimum = 16 }
+            else if equivalentRate < 60000*c { minimum = 18 }
+            else if equivalentRate < 80000*c { minimum = 19 }
+            else { minimum = 20 }
+            signalBandwidth = max(detected,minimum)
+        }
         let allocation = CELTAllocation(bands: bands,channels: c,lm: lm,boosts: boosts,caps: caps,
                                          trim: trim,budget: bitsAvailable-anti,decoder: &coder,geometry: geometry,
-                                         encoder: allocationHistory,dualStereo: dual,signalBandwidth: isLFE ? 1 : end-1)
+                                         encoder: allocationHistory,dualStereo: dual,signalBandwidth: isLFE ? 1 : signalBandwidth)
+        allocationHistory.intensity = allocation.intensity
         allocationHistory.update(coded: allocation.coded)
         for i in bands where allocation.fine[i] > 0 {
             let bits = allocation.fine[i], levels = 1 << bits

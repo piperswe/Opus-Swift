@@ -137,6 +137,26 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor, bytes.count)
     }
 
+    func testStereoIntensityAfterMonoPackets() throws {
+        var encoder = try OpusEncoder(sampleRate: 16000, channels: 2, bitrate: 12000, application: .restrictedLowDelay)
+        try encoder.setComplexity(10)
+        try encoder.setLSBDepth(16)
+        try encoder.setForcedChannels(2)
+        try compareReferencePackets("intensity-transition", count: 61) { frame in
+            if frame == 16 { try encoder.setForcedChannels(1) }
+            if frame == 32 {
+                try encoder.setBitrate(16400)
+                try encoder.setForcedChannels(2)
+            }
+            let pcm: [Int16] = (frame*640..<(frame+1)*640).map { i in
+                Int16((i*117 + (i/2)*17)%32000 - 16000)
+            }
+            let packet = try encoder.encode(pcm, maximumBytes: 1500)
+            XCTAssertEqual(PacketHeader(toc: packet[0]).channels, (16..<32).contains(frame) ? 1 : 2)
+            return (packet,encoder.finalRange)
+        }
+    }
+
     func testSilenceAndNoiseTransitionsAgainstReference() throws {
         try compareNarrowbandTransitions(rateSwitch: false)
     }
