@@ -28,6 +28,7 @@ public struct OpusEncoder: Sendable {
     private var speech = SILKFrameEncoder()
     private var tonality: TonalityAnalysis?
     private var stereoWidth = StereoWidth()
+    private var celtFade = CELTInputFade()
     private var automaticBandwidth: OpusBandwidth?
     private var highpass = [Float](repeating: 0,count: 4)
     private var delay: [Float]
@@ -154,6 +155,7 @@ public struct OpusEncoder: Sendable {
         speech = SILKFrameEncoder()
         tonality = nil
         stereoWidth = StereoWidth()
+        celtFade = CELTInputFade()
         automaticBandwidth = nil
         highpass = .init(repeating: 0,count: 4)
         delay = .init(repeating: 0,count: delay.count)
@@ -398,7 +400,7 @@ public struct OpusEncoder: Sendable {
             downmixPending = codedChannels == 1 && lastCodedHeader?.channels == 2 && !downmixPending && voice && previousMode != .celt
             if downmixPending { codedChannels = 2 }
         }
-        let pcm = channels == codedChannels ? input : stride(from: 0, to: input.count, by: 2).map { (input[$0]+input[$0+1])*0.5 }
+        let equivalentRate = control.equivalent(channels: codedChannels, mode: voice ? .silk : .celt)
         if layout == nil { preparedForCELT = switchingToCELT }
         if switchingFromCELT { speech = SILKFrameEncoder() }
         let auto = control.bandwidth(equivalent: control.equivalent(channels: codedChannels, mode: voice ? .silk : .celt),
@@ -454,6 +456,8 @@ public struct OpusEncoder: Sendable {
                 }
                 let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
                 self.bandwidth = PacketHeader(toc: header).bandwidth
+                let celtWidth = hybrid && codedChannels == 2 ? (downmixPending ? 0 : speech.stereo.smoothedWidth) : CELTInputFade.width(equivalentRate: equivalentRate)
+                let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: hybrid ? desired-speechBits : nil, width: celtWidth)
                 return try finishSpeechPacket(header: header, coder: coded.1, pcm: pcm, channels: codedChannels,
                                               lm: lm, end: end, size: space, redundancy: extra, celtFirst: switchingFromCELT)
             } catch OpusError.bufferTooSmall {
@@ -469,7 +473,14 @@ public struct OpusEncoder: Sendable {
         }
         let header = UInt8(128 + 32*bandwidth + 8*lm + (codedChannels-1)*4)
         self.bandwidth = PacketHeader(toc: header).bandwidth
+        let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: nil, width: CELTInputFade.width(equivalentRate: equivalentRate))
         return try [header]+encodeFrame(pcm,lm: lm,end: end,capacity: capacity,codedChannels: codedChannels)
+    }
+
+    private mutating func celtInput(_ input: [Float], codedChannels: Int, highBandRate: Int?, width: Int) -> [Float] {
+        let faded = celtFade.apply(input, channels: channels, sampleRate: sampleRate, highBandRate: highBandRate, width: width)
+        if channels == codedChannels { return faded }
+        return stride(from: 0, to: input.count, by: 2).map { (faded[$0]+faded[$0+1])*0.5 }
     }
 
     private mutating func finishSpeechPacket(header: UInt8, coder original: RangeEncoder, pcm: [Float], channels: Int,
@@ -757,7 +768,7 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords)+2
+        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords)+4
         #if DRED
         return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+2+384+321+1+RedundancyEncoder.storageWords
         #else
@@ -787,6 +798,7 @@ extension OpusEncoder {
         data += [stereoWidth.xx,stereoWidth.xy,stereoWidth.yy,stereoWidth.smoothed,stereoWidth.peak].map(\.bitPattern)
         data.append(UInt32(automaticBandwidth?.rawValue ?? 0))
         data += highpass.map(\.bitPattern)
+        data += [celtFade.previousGain.bitPattern, UInt32(celtFade.previousWidth)]
         data += speech.stereo.words
         let indices = speech.previousIndices
         data += ([speech.previousActivity,indices.joint]+indices.coarse+indices.fine).map(UInt32.init)
@@ -870,6 +882,8 @@ extension OpusEncoder {
         automaticBandwidth = OpusBandwidth(rawValue: Int32(words[cursor]))
         cursor += 1
         highpass = floats(4)
+        celtFade = CELTInputFade(previousGain: Float(bitPattern: words[cursor]), previousWidth: Int(words[cursor+1]))
+        cursor += 2
         speech.stereo = SILKStereoAnalysis(restoring: words+cursor)
         cursor += SILKStereoAnalysis.storageWords
         speech.previousActivity = Int(words[cursor])

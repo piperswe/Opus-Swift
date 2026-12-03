@@ -93,6 +93,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `unvoiced.c` generates 24 consecutive 20 ms frames at 16 kHz for each channel count, bitrate mode, and complexity endpoint. The seed is 42 and the target rate is 24 kbit/s per channel. `testWidebandSpeechAgainstScalarReference` checks every packet byte and final range in the 192-record fixture (SHA-256 `7a77de3309f0bd57374cc7e68e5d7abc23867114d1bcbcb61fb9ba2be6ed0e31`). `testFirstForcedSpeechPacketAgainstReference` also checks the first 48 kHz SILK frame of the separate transition corpus.
 
+`input-fade.c` calls the scalar release gain and stereo window functions directly. `testCELTInputFadesAgainstReference` checks the float sample bit patterns for 80 frames across all five API sample rates, both channel counts, and all four CELT frame durations.
+
 ## Tonality analysis
 
 `tonality.c` exercises the release classifier at 16, 24 and 48 kHz in mono and stereo, changing frame length between 2.5, 5, 10 and 20 ms. `TonalityTests` checks 600 frames of silence, noise and periodic PCM. Each valid result must agree on detected bandwidth and rounded speech probabilities. The absolute tolerance for the three floating-point probability values is 0.00005.
