@@ -6,6 +6,125 @@ The port is **incomplete**. The default decoder has passed all 12 RFC 8251 vecto
 
 The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 16 kHz forced-speech corpus on macOS, including mono and stereo, in-band FEC and changing packet durations. Independent fixtures cover pitch analysis, long-term prediction, Burg spectral analysis, and noise shaping. The fixed-point encoder also matches all 48 forced mode transitions and 12,144 VoIP packets and final ranges on macOS across four API rates, mono and stereo, three complexities, CBR and VBR. The fixed-point surround encoder reproduces all bytes and final ranges in 480 packets for layouts with three through eight channels. Work continues on feature configurations and the remaining upstream test cases.
 
+## Milestones
+
+### Remaining work
+
+- [ ] Match the remaining four packets in the 8 kHz mono floating-point custom-mode corpus and add the packet comparison to verification.
+- [ ] Verify the latest surround, projection, custom-control and CLI changes against the pinned Linux x86-64 release build.
+- [ ] Finish the outstanding Swift upstream test cases and reconcile their assertions and inputs against the [case-level coverage map](Tests/Reference/COVERAGE.md#upstream-cases).
+- [ ] Run the complete acceptance command on the release candidate, including macOS and Linux, all 120 decoder-vector cases per arithmetic configuration, simulator builds, the downstream client, C callers, feature configurations and CLI comparisons.
+
+### Published milestones
+
+Each checked item links to the commit that introduced it. The reference fixtures and platform results are documented in the [verification coverage map](Tests/Reference/COVERAGE.md).
+
+<details>
+<summary>Package, reference build, decoder and encoder foundations</summary>
+
+- [x] Port Opus 1.5.2 decoding, encoding, tools and reference checks to Swift. [2fd41f4](https://github.com/piperswe/Opus-Swift/commit/2fd41f4c96cd4bf2caee78ade508ccb9d46d0e76)
+- [x] Exercise encoder mode transitions and multistream controls in Swift. [f58a8b1](https://github.com/piperswe/Opus-Swift/commit/f58a8b19c7f194e22a9d277f0b0feb25a644f249)
+- [x] Match SILK encoder resampling at all fifteen rate pairs. [48a2372](https://github.com/piperswe/Opus-Swift/commit/48a23722d6359ce3d667dad3578d10dba1ae569f)
+- [x] Port the SILK voice activity detector and verify scalar analysis outputs. [b9e5d79](https://github.com/piperswe/Opus-Swift/commit/b9e5d790992617e3efd89dd89a0ad4abb73d3f82)
+- [x] Match reference Opus packets and errors for one- and two-byte buffers. [4383f97](https://github.com/piperswe/Opus-Swift/commit/4383f973ed0c31af9a8c5984f0954d3b06c99224)
+- [x] Port all seven upstream encoder regression scenarios to XCTest. [19073a8](https://github.com/piperswe/Opus-Swift/commit/19073a80991e6a113b2addbe26a5a6618b882283)
+- [x] Match the scalar CELT encoder on the 96 kbit/s stereo corpus. [e4fccee](https://github.com/piperswe/Opus-Swift/commit/e4fcceec8de60b6179385fbf0f59749a965f102b)
+- [x] Port SILK Burg analysis and its two-stage spectral quantizer. [42b4b7c](https://github.com/piperswe/Opus-Swift/commit/42b4b7cf9f18ecefac987be7feb55d2fddc9eec8)
+- [x] Port encoder rate thresholds, channel decisions and hybrid bit allocation. [a6e9034](https://github.com/piperswe/Opus-Swift/commit/a6e9034a07327036baea04c470439c8e317ab9cf)
+- [x] Port the streaming tonality and recurrent speech/music classifier. [4c1ab34](https://github.com/piperswe/Opus-Swift/commit/4c1ab3484f98a007bbdd3127c8c0659c1e60a29e)
+- [x] Require real SILK, hybrid and CELT frames in the cross-decoding corpus. [b14ba42](https://github.com/piperswe/Opus-Swift/commit/b14ba420de964c828da124e2206361e3e4dc5653)
+
+</details>
+
+<details>
+<summary>SILK, hybrid, CELT and mode-transition parity</summary>
+
+- [x] Encode five-millisecond CELT redundancy in both mode-switch directions. [7c36270](https://github.com/piperswe/Opus-Swift/commit/7c36270ee8798bff35549fc08a6c8230303367b1)
+- [x] Match SILK mid-side prediction, width taper and stereo bitrate distribution. [fc50375](https://github.com/piperswe/Opus-Swift/commit/fc50375cc0a20d3b9ad1bf2f9021b856c2c1f5c3)
+- [x] Port the full upstream packet layout sweeps to Swift. [36cb761](https://github.com/piperswe/Opus-Swift/commit/36cb7614b23078f2502142b38be034f49536dbc8)
+- [x] Align SILK input history and quantizer seeds with the release encoder. [d945c5e](https://github.com/piperswe/Opus-Swift/commit/d945c5e9fc7f480c2a023ffa41c30fa51a2ad71d)
+- [x] Whiten the SILK pitch signal and encode its noise quantization offset. [bae1e11](https://github.com/piperswe/Opus-Swift/commit/bae1e1129aaf2fb26526d4c47fcc0e3d730d2142)
+- [x] Weight SILK prediction and quantize gains per five-millisecond subframe. [6862b7f](https://github.com/piperswe/Opus-Swift/commit/6862b7f842ea58c8a9acc1bb0afd0918274f3de8)
+- [x] Verify a single source snapshot and compare the default Linux encoder. [0f3be88](https://github.com/piperswe/Opus-Swift/commit/0f3be88442a16832f02eebe3577bdfacdeeac529)
+- [x] Select and encode SILK spectral interpolation across frame halves. [5920b9c](https://github.com/piperswe/Opus-Swift/commit/5920b9ccfa7621eeb8ba0552241b07bc30adf86f)
+- [x] Port unvoiced SILK noise shaping and delayed-decision pulse quantization. [4697121](https://github.com/piperswe/Opus-Swift/commit/4697121bdbce7beebbe60d42fdc93c0346429065)
+- [x] Fit SILK gains to packet budgets and reproduce the wideband noise corpus. [3437e3e](https://github.com/piperswe/Opus-Swift/commit/3437e3ebfe68b459e32872736ab3f39473a1ce6c)
+- [x] Apply release high-band gain and stereo fades to CELT encoder input. [f4ff4ba](https://github.com/piperswe/Opus-Swift/commit/f4ff4ba255643d3de28fe7eb774e359aca128dc6)
+- [x] Port and verify the three-stage SILK pitch and voicing search. [8b8e8fa](https://github.com/piperswe/Opus-Swift/commit/8b8e8fafcc1e7e70639cc26f7a5b62e63f2b65a5)
+- [x] Port long-term predictor analysis and five-tap codebook quantization. [1cb8fc6](https://github.com/piperswe/Opus-Swift/commit/1cb8fc6a3e522bb49c22c31e539234ab9b8866b3)
+- [x] Encode voiced SILK frames with pitch prediction and harmonic noise shaping. [62663e3](https://github.com/piperswe/Opus-Swift/commit/62663e33286278b7b9499c9d050a3e24810df4d5)
+- [x] Match hybrid high-band allocation and 32 kbit/s audio packets. [871f284](https://github.com/piperswe/Opus-Swift/commit/871f28489ca51e8295e4b59926e5958a533e2764)
+- [x] Match adaptive VoIP filtering and prefill CELT across mode changes. [9a349c7](https://github.com/piperswe/Opus-Swift/commit/9a349c7cf96919a0e3e149bd90c2324b33baee1f)
+- [x] Warm SILK analysis on CELT return and encode transition redundancy intra. [a4507fd](https://github.com/piperswe/Opus-Swift/commit/a4507fd5fd86a41f89a6055e98142b10078c54ab)
+- [x] Match scalar CELT VBR and all mode-transition packets. [908a15f](https://github.com/piperswe/Opus-Swift/commit/908a15fd89b2a699373077677dc36d09c8c3b59d)
+
+</details>
+
+<details>
+<summary>Multistream, neural features, public APIs and verification tools</summary>
+
+- [x] Port opus_demo neural packet loss simulation and verify trace parity. [b4003ce](https://github.com/piperswe/Opus-Swift/commit/b4003ce1ae221a9a1962e6fdf29f11397a0625ea)
+- [x] Analyze upcoming PCM for expert frame durations and delayed decisions. [22f8223](https://github.com/piperswe/Opus-Swift/commit/22f8223089fe7fcc6a587b1a6e4a9f803aa06ab6)
+- [x] Port public API and repacketizer sweeps and expose multichannel buffers. [09a935b](https://github.com/piperswe/Opus-Swift/commit/09a935b175648401a79dd27755cf08e3dd671bc6)
+- [x] Encode SILK low-bitrate redundancy and preserve it across state copies. [2d4081b](https://github.com/piperswe/Opus-Swift/commit/2d4081b0fad3edf7d81b0dd20ad7473e49e27847)
+- [x] Run the full verification driver from its pinned source snapshot. [bfc175c](https://github.com/piperswe/Opus-Swift/commit/bfc175cf2d190c1ee2ee6bd6cccb0ec87307653d)
+- [x] Apply surround masking, multistream rate controls and LFE allocation. [c42641f](https://github.com/piperswe/Opus-Swift/commit/c42641f93a8cf39175ce94eed760bee3ade9fa99)
+- [x] Match scalar CELT transforms, comb filters and stereo angle decisions. [3e20143](https://github.com/piperswe/Opus-Swift/commit/3e20143031e82fc76af92bb7fbf8d50c53348979)
+- [x] Port generalized and SILK discontinuous transmission decisions. [2095a99](https://github.com/piperswe/Opus-Swift/commit/2095a9927e19b01dfee40759cea4ce2e832f6ba7)
+- [x] Match long CELT packet budgets and preserve the input overlap peak. [ffae727](https://github.com/piperswe/Opus-Swift/commit/ffae727acb2117b491b5f614a6529bb5e2c6632c)
+- [x] Encode long SILK and hybrid packets with conditional prediction and bandwidth transitions. [c959d2a](https://github.com/piperswe/Opus-Swift/commit/c959d2a0bf19e59f01aa4b63a54621c6505f7aeb)
+- [x] Disambiguate SILK state serialization for the Swift 6.1 toolchain. [df81641](https://github.com/piperswe/Opus-Swift/commit/df81641981e92a41534be73fa33cb95cfc76a33b)
+- [x] Allocate DRED bitrate per packet and match redundancy through hybrid transitions. [276687b](https://github.com/piperswe/Opus-Swift/commit/276687bf67b40e3862285f759ab0f81ffc8ea258)
+- [x] Port fixed-point encoder input filters and honor signalled SILK bandwidth in redundancy. [19b2dcb](https://github.com/piperswe/Opus-Swift/commit/19b2dcbf2ddc4227410adcd6fdf2e778f2386a45)
+- [x] Match opus_demo bitrate reports, loss statistics and fixed-point version strings. [62b1269](https://github.com/piperswe/Opus-Swift/commit/62b1269526be043fe1fe796c4b898840a714c3e4)
+- [x] Port fixed-point CELT comb filters and analysis and synthesis emphasis. [fbc2603](https://github.com/piperswe/Opus-Swift/commit/fbc260363b8e8e55d03e0f34d008aedc33cd5b13)
+- [x] Match fixed-point CELT short-block reconstruction and verify the custom-mode C ABI. [f063d28](https://github.com/piperswe/Opus-Swift/commit/f063d282a94ee37c92dd9b253929fb26dedced3f)
+- [x] Replay dump_data training with seeded gain, noise, features and delayed PCM comparisons. [07aff4b](https://github.com/piperswe/Opus-Swift/commit/07aff4b84b450d189d40690ab618ad44b4c380be)
+- [x] Cover the upstream control round trips and multistream buffer cases in Swift. [5b35fed](https://github.com/piperswe/Opus-Swift/commit/5b35fede4f8b4200a3ad18e08c949b5dd1fb6487)
+- [x] Port fixed-point encoder band energies, normalization and coarse quantization. [14037f9](https://github.com/piperswe/Opus-Swift/commit/14037f956c98c578b89d5c63683b0c52b073934a)
+- [x] Stage verification sources inside Linux before SwiftPM copies model resources. [581e8c4](https://github.com/piperswe/Opus-Swift/commit/581e8c455cd9fbaca4f7ff638f49ef16dfce7711)
+- [x] Match opus_demo argument diagnostics, decoder exits and final range handling. [baa6243](https://github.com/piperswe/Opus-Swift/commit/baa62430f193ec9d4bc83e20913430ab92ec6f02)
+
+</details>
+
+<details>
+<summary>Fixed-point CELT, SILK and packet-loss concealment</summary>
+
+- [x] Port fixed-point CELT transient masking and encoder boost estimation. [21acc5a](https://github.com/piperswe/Opus-Swift/commit/21acc5a1210c8f8134e9b2dfe478db3c14d2472b)
+- [x] Stream opus_demo packet records and PCM windows through files and pipes. [7989008](https://github.com/piperswe/Opus-Swift/commit/7989008f56ad4029027362d26e1e8943c0695e81)
+- [x] Use upstream fixed-point Haar and L1 costs for CELT time-frequency selection. [e290119](https://github.com/piperswe/Opus-Swift/commit/e290119c2aa4d838988b0c062c6f9ef29a111e41)
+- [x] Match fixed-point CELT dynamic allocation, spectral masking and boost caps. [93d7f37](https://github.com/piperswe/Opus-Swift/commit/93d7f37cd0f8445512287e1076cf350138cb99d6)
+- [x] Match fixed-point CELT bitrate targets and constrained VBR reservoir updates. [5355791](https://github.com/piperswe/Opus-Swift/commit/5355791bd90d11a1124f1fc23c4ccbcc91f19332)
+- [x] Port fixed-point CELT stereo selection, allocation trim and spreading decisions. [ceefc5f](https://github.com/piperswe/Opus-Swift/commit/ceefc5fe580747fcd4acfce0b4a8ed10116be877)
+- [x] Implement fixed-point CELT pyramid pulse search and split-angle quantization. [9ae3921](https://github.com/piperswe/Opus-Swift/commit/9ae39218449173d283ef4a6aab24db57ac41235c)
+- [x] Replay custom packets from seekable storage in the cross-decoder test. [b5917f1](https://github.com/piperswe/Opus-Swift/commit/b5917f1fadb05b094dc1c4519332c564b3ea08f4)
+- [x] Match fixed CELT stereo mixing and verify 1592 complete encoder packets. [8a1899f](https://github.com/piperswe/Opus-Swift/commit/8a1899f43e9e181fcda948f2897605d8c7de76d4)
+- [x] Port scalar fixed-point CELT pitch search, LPC whitening and octave correction. [62745ff](https://github.com/piperswe/Opus-Swift/commit/62745ff6436e49127452d70da72242d94c6bf874)
+- [x] Keep Q12 encoder history and transform inputs exact across all CELT rate modes. [5c3e7f8](https://github.com/piperswe/Opus-Swift/commit/5c3e7f87502f9afad04eed200abc931dbe469e30)
+- [x] Preserve fixed decoder signals and reproduce CELT loss concealment sample for sample. [27b7cc4](https://github.com/piperswe/Opus-Swift/commit/27b7cc499808c0bf0b32433969a97019742a61cd)
+- [x] Port fixed SILK pitch whitening and unvoiced quantizer offset. [b51ddcb](https://github.com/piperswe/Opus-Swift/commit/b51ddcb55fc4e47ff5d9545feccf9a8f5545f4af)
+- [x] Match fixed SILK pitch lags, contours and voicing decisions. [effb2f0](https://github.com/piperswe/Opus-Swift/commit/effb2f05ec41de7680df3829acc027efc3d761e5)
+- [x] Compute fixed-point SILK long-term predictors and loss scaling. [339df00](https://github.com/piperswe/Opus-Swift/commit/339df00434f9908f999108a136e71ec055173e2b)
+- [x] Port fixed SILK Burg analysis, spectral interpolation and residual gain limiting. [f257cef](https://github.com/piperswe/Opus-Swift/commit/f257cef6dbba6cde60eee95ae116da9d856a0253)
+- [x] Match fixed SILK noise shaping and mono speech packets across four rates. [b145f95](https://github.com/piperswe/Opus-Swift/commit/b145f953e9191c223605d8c28b06a1c289f9bfa2)
+- [x] Use fixed-point resampling and FFT for encoder tonality analysis. [f133f76](https://github.com/piperswe/Opus-Swift/commit/f133f769ac2bca17ec74a608cca88eeae681ee7c)
+- [x] Preserve fixed stereo-width history and integer mode thresholds. [d326d21](https://github.com/piperswe/Opus-Swift/commit/d326d214a667070a8596ad723e283fd9796cd38a)
+- [x] Verify fixed speech, redundancy and long packets against the release. [772d4c6](https://github.com/piperswe/Opus-Swift/commit/772d4c6108f566bdcfa9dae8bdefdddf76dd9609)
+
+</details>
+
+<details>
+<summary>Mode transitions, surround, projection, command-line tools and custom controls</summary>
+
+- [x] Port fixed CELT gain and stereo fades across mode transitions. [fe72894](https://github.com/piperswe/Opus-Swift/commit/fe728942b09ad673191728bfc3d7909304ffba9f)
+- [x] Port fixed-point surround masking and verify multistream packets. [e37da42](https://github.com/piperswe/Opus-Swift/commit/e37da428425639c55431bfc0fbce8ed11fbe6b0c)
+- [x] Match projection analysis, integer mixing and CELT input clipping. [4e157a9](https://github.com/piperswe/Opus-Swift/commit/4e157a9096db938f1e6c9273b20a81867ef37800)
+- [x] Match repacketizer CLI record handling, diagnostics and exit status. [3c5a85f](https://github.com/piperswe/Opus-Swift/commit/3c5a85f0e2bd4f81eff4270ad67d2e966f55934b)
+- [x] Match custom CELT defaults and reference demo file behavior. [d878045](https://github.com/piperswe/Opus-Swift/commit/d878045e8c6cd8a2d68c0a936a5ad8b51f558bae)
+- [x] Port custom CELT bitrate controls and preserve live state across copies. [07f84d6](https://github.com/piperswe/Opus-Swift/commit/07f84d63bc22fb1830bf07aac79c9aaa8b335fa1)
+
+</details>
+
 ## Using the library
 
 Add this package as a SwiftPM dependency and select the `Opus` library product. The encoder and decoder are value types. Keep one instance per stream and retain it across packets.
