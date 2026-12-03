@@ -6,6 +6,8 @@ prefix=${3:-}
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/channel-transition.c "$ref/.libs/libopus.a" -lm -o "$tmp/channel-transition"
 "$tmp/channel-transition" > "$tmp/channel-transition.bit"
 cmp "Tests/OpusTests/Fixtures/${prefix}channel-transition.bit" "$tmp/channel-transition.bit"
+"$tmp/channel-transition" --bandwidth > "$tmp/bandwidth-transition.bit"
+cmp "Tests/OpusTests/Fixtures/${prefix}bandwidth-transition.bit" "$tmp/bandwidth-transition.bit"
 "$tmp/channel-transition" --intensity > "$tmp/intensity-transition.bit"
 cmp "Tests/OpusTests/Fixtures/${prefix}intensity-transition.bit" "$tmp/intensity-transition.bit"
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/silence-transition.c "$ref/.libs/libopus.a" -lm -o "$tmp/silence-transition"

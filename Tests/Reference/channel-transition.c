@@ -1,4 +1,4 @@
-/* Replay the 48 kHz stereo VoIP frame sequence selected by the Linux demo. */
+/* Release fixtures for channel, frame size and bandwidth transitions. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,7 +9,36 @@ static void word(uint32_t value) {
     for (int shift=24; shift>=0; shift-=8) assert(putchar((value>>shift)&255)!=EOF);
 }
 
+static int bandwidth_transition(void) {
+    int error;
+    OpusEncoder *encoder = opus_encoder_create(16000, 2, OPUS_APPLICATION_RESTRICTED_LOWDELAY, &error);
+    assert(encoder && error == OPUS_OK);
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_BITRATE(56000)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_VBR(0)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_FORCE_CHANNELS(2)));
+    uint32_t seed = 42;
+    for (int frame = 0; frame < 32; frame++) {
+        int bandwidth = frame >= 8 && frame < 24 ? OPUS_BANDWIDTH_NARROWBAND : OPUS_BANDWIDTH_WIDEBAND;
+        assert(!opus_encoder_ctl(encoder, OPUS_SET_BANDWIDTH(bandwidth)));
+        opus_int16 pcm[160];
+        for (int i = 0; i < 160; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            pcm[i] = (int)(seed >> 16) - 32768;
+        }
+        unsigned char packet[1500];
+        int size = opus_encode(encoder, pcm, 80, packet, sizeof(packet));
+        opus_uint32 range;
+        assert(size > 0 && !opus_encoder_ctl(encoder, OPUS_GET_FINAL_RANGE(&range)));
+        word(size);
+        word(range);
+        assert(fwrite(packet, 1, size, stdout) == (size_t)size);
+    }
+    opus_encoder_destroy(encoder);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--bandwidth")) return bandwidth_transition();
     int intensity = argc == 2 && !strcmp(argv[1],"--intensity");
     if (argc != 1 && !intensity) return 1;
     int err, position=0;

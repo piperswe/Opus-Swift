@@ -527,7 +527,7 @@ public struct OpusEncoder: Sendable {
             redundancy?.clearAvailableHistory()
         }
         #endif
-        let history = inputHistory
+        var history = inputHistory
         let aligned = history.suffix(delayCount)+speechInput
         let input = Array(aligned.prefix(samples.count))
         inputHistory = Array((history+speechInput).suffix(history.count))
@@ -591,14 +591,11 @@ public struct OpusEncoder: Sendable {
             if configuration.fromCELT || bandwidthChange {
                 let ramp = sampleRate/400
                 let start = history.count/channels - delayCount/channels - ramp
-                var warmup = history
                 for frame in 0..<(start+ramp) {
                     let window = frame < start ? 0 : CELTModeTables.window[(frame-start)*(48000/sampleRate)]
-                    for ch in 0..<channels { warmup[frame*channels+ch] *= window*window }
+                    for ch in 0..<channels { history[frame*channels+ch] *= window*window }
                 }
-                if codedChannels != channels {
-                    warmup = SILKFrameEncoder.downmix(warmup)
-                }
+                let warmup = codedChannels == channels ? history : SILKFrameEncoder.downmix(history)
                 _ = try speech.encode(warmup,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,
                                       complexity: 0,capacity: 0,maxBits: 0,bitrate: speechBits,cbr: false,
                                       toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,reducedDependency: predictionDisabled,prefill: true,activityDecision: activity)
@@ -1108,15 +1105,13 @@ public struct OpusEncoder: Sendable {
         let errorLimit: Float = 0.5
         #endif
         for ch in 0..<c {
-            for band in bands {
+            for band in 0..<geometry.bands {
                 let k = ch*geometry.bands+band
-                energyError[k] = max(-errorLimit,min(errorLimit,error[k]))
-            }
-        }
-        if silent {
-            for ch in 0..<c {
-                for band in 0..<geometry.bands {
-                    energies[ch*geometry.bands+band] = bands.contains(band) ? -28 : 0
+                if bands.contains(band) {
+                    energyError[k] = max(-errorLimit,min(errorLimit,error[k]))
+                    if silent { energies[k] = -28 }
+                } else {
+                    energies[k] = 0
                 }
             }
         }

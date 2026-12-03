@@ -137,6 +137,22 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor, bytes.count)
     }
 
+    func testCELTEnergiesWhenBandwidthExpands() throws {
+        var encoder = try OpusEncoder(sampleRate: 16000, channels: 2, bitrate: 56000, application: .restrictedLowDelay)
+        try encoder.setForcedChannels(2)
+        var seed: UInt32 = 42
+        try compareReferencePackets("bandwidth-transition", count: 32) { frame in
+            encoder.requestedBandwidth = (8..<24).contains(frame) ? .narrow : .wide
+            let pcm = (0..<160).map { _ -> Int16 in
+                seed = seed &* 1664525 &+ 1013904223
+                return Int16(Int(seed >> 16) - 32768)
+            }
+            let packet = try encoder.encode(pcm, maximumBytes: 1500)
+            XCTAssertEqual(PacketHeader(toc: packet[0]).bandwidth, encoder.requestedBandwidth)
+            return (packet, encoder.finalRange)
+        }
+    }
+
     func testStereoIntensityAfterMonoPackets() throws {
         var encoder = try OpusEncoder(sampleRate: 16000, channels: 2, bitrate: 12000, application: .restrictedLowDelay)
         try encoder.setComplexity(10)

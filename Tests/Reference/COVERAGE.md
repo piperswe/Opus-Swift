@@ -106,6 +106,8 @@ The `silence-transition.c --rate-switch` reference generates 96 mono packets at 
 
 Using detected bandwidth for CELT band allocation and saving the coded intensity yields 399,047 matching records across all 399,055 packets on macOS arm64. All frames match in 196 of 200 configurations. The eight differences occur at configuration 50 frame 0, configuration 51 frames 0, 1 and 3, configuration 136 frames 335, 337 and 338, and configuration 141 frame 0. The first differing packet is 77 bytes in both encoders, with final range `604cc400` and first different byte at offset 21. The separate `channel-transition.c --intensity` corpus forces stereo to mono and back at 16 kHz and compares all 61 packets and final ranges in both arithmetic configurations.
 
+After sharing the faded prefill history between SILK and CELT and clearing energy predictors outside the coded bands, 399,051 of 399,055 packets and final ranges match on macOS arm64. All frames match in 198 of 200 configurations. The remaining differences are configuration 51 frames 0, 1 and 3 and configuration 141 frame 0. The `channel-transition.c --bandwidth` fixture encodes 32 stereo packets at 16 kHz, moving from wideband to narrowband and back. Both arithmetic builds match every packet and range.
+
 ### Encoder regression cases
 
 | `tests/opus_encode_regressions.c` | `EncoderRegressionTests` |
