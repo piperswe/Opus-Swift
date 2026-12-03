@@ -1,0 +1,26 @@
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_6ddcae2dfc4ff8 522
+Sources/Opus/DRED/RedundancyEncoder.swift
+  s_321ba37b581bb5::t_6ddcae2dfc4ff8 31,71-73
+README.md
+  s_321ba37b581bb5::t_1af63a041e4666 21
+Tests/OpusTests/DREDTests.swift
+  s_321ba37b581bb5::t_495bd27f90b176 50
+  s_321ba37b581bb5::t_ee6827fb89d7dd 53-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c1e44a558c8b83757eb4bdea0fe5cc70b6337286",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
