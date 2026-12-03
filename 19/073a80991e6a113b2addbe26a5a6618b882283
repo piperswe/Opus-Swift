@@ -1,0 +1,21 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_44963518c23ff8 41,47-59
+Tests/OpusTests/EncoderRegressionTests.swift
+  s_321ba37b581bb5::t_24f2d52aae290d 1-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "19073a80991e6a113b2addbe26a5a6618b882283",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
