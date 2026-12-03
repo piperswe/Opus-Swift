@@ -4,6 +4,34 @@ import XCTest
 @testable import Opus
 
 final class FixedAllocationTests: XCTestCase {
+    func testVariableBitrateTargetsAndReservoir() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-vbr", withExtension: "txt", subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        var control = CELTVariableBitrate()
+        for frame in 0..<1536 {
+            let lm = frame%4, channels = 1+frame/4%2
+            let rate = 500+frame*751%43000, equivalent = 12000+frame*311%128000
+            let constrained = frame/8%2 != 0
+            var history = EncoderAllocation()
+            history.previousCoded = frame%22
+            history.intensity = frame*7%22
+            history.stereoSaving = Float(frame*47%385)/256
+            var analysis = TonalityAnalysis.Spectrum()
+            analysis.tone = Float(frame%128)/128
+            analysis.activity = Float(frame%32)/32
+            let target = control.target(rate: rate, equivalent: equivalent, lm: lm, channels: channels,
+                geometry: .standard, allocation: history, constrained: constrained, boost: frame*23%1000,
+                depth: Float(frame*41%30720-5120)/1024, transient: Float(frame*157%16385)/16384,
+                temporal: Float(frame*193%4609-1536)/1024, pitchChanged: frame%7 == 0,
+                analysis: frame%3 == 0 ? nil : analysis,
+                surround: frame%5 == 0 ? Float(frame*33%2049-1024)/1024 : nil, isLFE: frame%17 == 0)
+            let bytes = control.bytes(target: target, rate: rate, minimum: 2+frame%19, maximum: 1275 >> (3-lm),
+                                      lmDiff: 3-lm, constrained: constrained, silent: frame%41 == 0)
+            XCTAssertEqual("\(target) \(bytes) \(control.drift) \(control.reservoir)", String(rows[frame]), "frame \(frame)")
+        }
+        XCTAssertEqual(rows.count, 1536)
+    }
+
     func testDynamicAllocation() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-dynalloc", withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")

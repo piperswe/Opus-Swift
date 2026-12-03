@@ -56,8 +56,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 cases.extend([(args.pcm, options), (args.pcm, options + ["-cbr"])])
     else:
         for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
-            options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20"]
-            cases.extend([(args.pcm, options), (lookahead, options + ["-delayed-decision"])])
+            options = ["-e", application, "48000", "2", str(rate), "-framesize", "20"]
+            cases.extend([(args.pcm, options + ["-cbr"]), (args.pcm, options + ["-cvbr"]),
+                          (lookahead, options + ["-cbr", "-delayed-decision"])])
         for duration in [40, 60, 80, 100, 120]:
             for application, bandwidth, rate, fec in [
                 ("restricted-lowdelay", "FB", 96000, []), ("audio", "FB", 32000, []),

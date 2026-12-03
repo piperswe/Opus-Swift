@@ -956,10 +956,17 @@ public struct OpusEncoder: Sendable {
             } else {
                 let quantOffset = useSpeechInfo ? (voiced ? [32,100] : [100,240])[speech.previousMidOffset] : 0
                 target = max(0,vbrRate-(9*c+4)*8)
+                if constrained { target += (-vbr.drift) >> (geometry.maxLM-lm) }
                 if quantOffset < 100 { target += 96 >> (3-lm) }
                 if quantOffset > 100 { target -= 144 >> (3-lm) }
+                #if FixedPoint
+                let estimate = Int((analysis.1*16384).rounded())
+                target += ((estimate-4096)*400) >> 14
+                if estimate > 11469 { target = max(target,400) }
+                #else
                 target += Int((analysis.1-0.25)*400)
                 if analysis.1 > 0.7 { target = max(target,400) }
+                #endif
                 minimum = max(minimum,(initialTell+37*8+boost+63)/64)
             }
             let bytes = vbr.bytes(target: target+tell,rate: vbrRate,minimum: minimum,maximum: min(capacity,1275 >> (3-lm)),
