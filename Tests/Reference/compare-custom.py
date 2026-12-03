@@ -2,6 +2,7 @@
 import struct
 import subprocess
 import sys
+import tempfile
 
 codecs = sys.argv[1:]
 modes = [(48000, 960), (44100, 256), (44100, 512), (32000, 320), (16000, 160),
@@ -10,8 +11,12 @@ for rate, size in modes:
     for channels in [1, 2]:
         args = [str(rate), str(channels), str(size)]
         for encoder in codecs:
-            packets = subprocess.check_output([encoder, "-e", *args])
-            outputs = [subprocess.check_output([decoder, "-d", *args], input=packets) for decoder in codecs]
+            with tempfile.TemporaryFile() as packets:
+                subprocess.run([encoder, "-e", *args], stdout=packets, check=True, timeout=120)
+                outputs = []
+                for decoder in codecs:
+                    packets.seek(0)
+                    outputs.append(subprocess.check_output([decoder, "-d", *args], stdin=packets, timeout=120))
             if len(outputs[0]) != len(outputs[1]) or len(outputs[0]) != 15*size*channels*2:
                 raise ValueError(f"Incorrect PCM length for {args}")
             delta = max(abs(a[0]-b[0]) for a,b in zip(*(struct.iter_unpack("<h", data) for data in outputs)))
