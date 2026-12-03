@@ -8,9 +8,9 @@
 | --- | --- |
 | Release SHA-256 | `65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1` |
 | Pinned Linux userland | linux/amd64, Swift 6.1.3, Clang 17, container `swift@sha256:e38e277944fab5b019177455679ffc4fdb2b19dd7eecf37698e5b6c5e58a1710` |
-| Scalar Linux flags | `-O2 -ffp-contract=off -fno-vectorize -fno-slp-vectorize` |
+| Scalar C flags on both hosts | `-O2 -ffp-contract=off -fno-vectorize -fno-slp-vectorize` |
 | Configure | `--disable-asm --disable-intrinsics --disable-rtcd --disable-shared`, plus `--disable-dependency-tracking` on Linux |
-| Apple baseline | arm64, Apple Clang, `-O2 -ffp-contract=off`, Swift 6.4.4 |
+| macOS arm64 baseline at `77e8324` | LLVM Clang 23.1.6 targeting `arm64-apple-darwin27.3.0`, Apple Swift 6.4.4, Xcode 27.3 (27C5035i) |
 | Optional C baseline | DRED, DeepPLC, OSCE, custom modes enabled |
 | Vector archive | [RFC 8251 updated vectors](https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz), SHA-256 `6b26a22f9ba87b2b836906a9bb7afec5f8e54d49553b1200382520ee6fedfa55` |
 | Vector members | All 36 member SHA-1 values are in `rfc8251.sha1`. Each bitstream has two accepted reference PCM files. |
