@@ -1,0 +1,35 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_81e4f3b5e83686 94-95
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_66d1e90404c796 132
+  s_321ba37b581bb5::t_32957d0f891948 13,63-73,91-97,100-101,104-131,133-166,206-208,210,242,246,248,268-273,277
+README.md
+  s_321ba37b581bb5::t_81e4f3b5e83686 5
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_c24f66d6e92fea 48-53
+  s_321ba37b581bb5::t_f64c9fd1a5f65c 7-47,54-58
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_20df21f842a08e 301,315,358,427-444,450,453,458,506-508,760,805,895-898
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_59b3571d0d00a7 197,200
+Tests/Reference/unvoiced.c
+  s_321ba37b581bb5::t_c035d036d6ccbc 1-36
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_ff22d63b3538d0 33-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3437e3ebfe68b459e32872736ab3f39473a1ce6c",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
