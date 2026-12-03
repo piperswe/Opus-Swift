@@ -1,0 +1,40 @@
+Tests/OpusTests/Fixtures/fixed-silk-ltp.txt
+  s_321ba37b581bb5::t_e9903fa9af27fe 1-768
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_e9903fa9af27fe 27
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_e9903fa9af27fe 414,417,443-445,447,451-453,457,463
+  s_9687fc483e732e::t_c585fa12a49491 473-475,477
+Sources/Opus/SILK/LongTermPrediction.swift
+  s_321ba37b581bb5::t_e9903fa9af27fe 52-104,132,134-137,157
+Tests/Reference/fixed-silk-ltp.c
+  s_321ba37b581bb5::t_e9903fa9af27fe 1-37
+Tests/OpusTests/LongTermPredictionTests.swift
+  s_321ba37b581bb5::t_41d2a1d113ff4f 37-63
+Tests/Reference/COVERAGE.md
+  s_9687fc483e732e::t_e4908ae12af92a 120-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "339df00434f9908f999108a136e71ec055173e2b",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_9687fc483e732e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c51-18f4-73c3-9156-3155932108d5",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
