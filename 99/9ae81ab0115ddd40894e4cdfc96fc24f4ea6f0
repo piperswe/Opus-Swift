@@ -1,0 +1,35 @@
+Tests/OpusTests/MultistreamEncoderTests.swift
+  s_321ba37b581bb5::t_7ce4c4aebd7b0d 14-16,22-24
+Tests/OpusTests/UpstreamDecoderTests.swift
+  s_321ba37b581bb5::t_e593681f897b9c 24-29,31,35,46,51,56,61-66,89,93,111,138,143
+Sources/Opus/ProjectionEncoder.swift
+  s_321ba37b581bb5::t_7ce4c4aebd7b0d 77
+Sources/Opus/ProjectionMatrix.swift
+  s_321ba37b581bb5::t_7ce4c4aebd7b0d 22-26,28-29,31
+Tests/OpusTests/UpstreamEncoderTests.swift
+  s_321ba37b581bb5::t_e593681f897b9c 101-103
+Tests/OpusTests/PacketsTests.swift
+  s_321ba37b581bb5::t_9e7ca363b1fb1b 95,98,102
+  s_321ba37b581bb5::t_668bd4d81472b4 64-67,69-79,92-93
+README.md
+  s_321ba37b581bb5::t_eba8548a6970cd 19
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_eba8548a6970cd 59,63-64,67-82,186-188
+  s_321ba37b581bb5::t_6929c530f4e49b 189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "999ae81ab0115ddd40894e4cdfc96fc24f4ea6f0",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
