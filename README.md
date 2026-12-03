@@ -11,6 +11,7 @@ The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 
 ### Acceptance checklist
 
 - [x] Match the 8 kHz mono floating-point custom-mode packets and require exact packet and final-range comparisons for all 300 packets across ten custom modes in each arithmetic configuration.
+- [x] Match the minimum two-byte custom packet and compare 300 successive capacity changes per arithmetic configuration against the release.
 - [x] Expose caller-provided custom-mode packet and PCM buffers and verify both sample types, sliced input, short output, retry, and packet loss.
 - [x] Verify 480 surround packets, 240 projection packets, 300 custom packets, 960 custom-control packets, custom demo loopbacks and 42 repacketizer CLI cases in each arithmetic configuration on pinned Linux x86-64 ([tested revision](https://github.com/piperswe/Opus-Swift/commit/0cebc18)).
 - [x] Replay the upstream randomized CELT and SILK primitive tests with the host random sequence, including fixed-point transform accuracy and both 409,600-stream entropy loops.

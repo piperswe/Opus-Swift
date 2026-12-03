@@ -696,7 +696,7 @@ public struct OpusEncoder: Sendable {
     }
 
     mutating func encodeFrame(_ pcm: [Float], lm: Int, end: Int, capacity maximumCapacity: Int,
-                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false, customBitrate: Int? = nil) throws -> [UInt8] {
+                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false, signalling: Bool = false, customBitrate: Int? = nil) throws -> [UInt8] {
         let frameRate = 400 >> lm
         var vbrRate = hybridRate.map { ($0*8+frameRate/2)/frameRate }
         var frameCapacity = maximumCapacity
@@ -746,7 +746,8 @@ public struct OpusEncoder: Sendable {
             enabled: (capacity > 12*c || (isLFE && capacity > 3)) && firstBand == 0 && !silent && !disablePrediction && complexity >= 5,
             capacity: capacity,loss: expectedLossPercent,pitchRatio: spectralInfo?.pitchRatio ?? 1)
         for ch in 0..<c { overlap[ch] = Array(time[ch].suffix(geometry.window.count)) }
-        guard capacity >= 2 else { finalRange = 0; return [] }
+        // Custom packets already used one byte of the two-byte minimum for their header.
+        guard capacity >= (signalling ? 1 : 2) else { finalRange = 0; return [] }
         var budget = capacity*8
         var coder = shared ?? RangeEncoder(capacity: capacity)
         let initialTell = coder.tellFractional

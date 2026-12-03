@@ -22,7 +22,8 @@ int main(int argc,char **argv) {
     opus_int16 pcm[2048], other[2048];
     unsigned char buf[241];
     int controls=!strcmp(argv[1],"--controls");
-    if(!strcmp(argv[1],"-e") || controls) {
+    int capacities=!strcmp(argv[1],"--capacities");
+    if(!strcmp(argv[1],"-e") || controls || capacities) {
         OpusCustomEncoder *enc=opus_custom_encoder_create(mode,ch,NULL);
         assert(enc);
         int size=opus_custom_encoder_get_size(mode,ch);
@@ -53,10 +54,13 @@ int main(int argc,char **argv) {
                 assert(!opus_custom_encoder_ctl(enc,OPUS_GET_PHASE_INVERSION_DISABLED(&disabled)) && disabled==(j>=16));
             }
             for(int i=0;i<ch*n;i++) pcm[i]=((i+j*n)%373-186)*92;
+            /* Exercise the minimum legal length and then resume ordinary frames. */
+            const int limits[] = {2,3,4,5,8,16,64,241};
+            int capacity = capacities ? limits[j%8] : (int)sizeof(buf);
             memcpy(copy,enc,size);
-            int len=opus_custom_encode(enc,pcm,n,buf,sizeof(buf));
+            int len=opus_custom_encode(enc,pcm,n,buf,capacity);
             unsigned char duplicate[241];
-            assert(len>0 && opus_custom_encode(copy,pcm,n,duplicate,sizeof(duplicate))==len && !memcmp(buf,duplicate,len));
+            assert(len>0 && len<=capacity && opus_custom_encode(copy,pcm,n,duplicate,capacity)==len && !memcmp(buf,duplicate,len));
             opus_uint32 range;
             assert(!opus_custom_encoder_ctl(enc,OPUS_GET_FINAL_RANGE(&range)));
             put(len); put(range); fwrite(buf,1,len,stdout);

@@ -61,7 +61,7 @@ public struct OpusCustomEncoder: Sendable {
         guard pcm.count.isMultiple(of: channels), pcm.allSatisfy(\.isFinite),bytes >= 2 else { throw OpusError.badArgument }
         let lm = try mode.level(pcm.count/channels)
         var next = encoder
-        let payload = try next.encodeFrame(pcm,lm: lm,end: mode.geometry.effective,capacity: min(1275,bytes-1),customBitrate: bitrate)
+        let payload = try next.encodeFrame(pcm,lm: lm,end: mode.geometry.effective,capacity: min(1275,bytes-1),signalling: true,customBitrate: bitrate)
         encoder = next
         let header = UInt8((mode.standard ? 224 : 0)+8*lm+4*(channels-1))
         return [header]+payload

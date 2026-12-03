@@ -60,6 +60,17 @@ final class CustomModeTests: XCTestCase {
         XCTAssertEqual(encoder.bitrate,44000)
     }
 
+    func testMinimumPacketCapacity() throws {
+        let mode = try OpusCustomMode(sampleRate: 44100, frameSize: 256)
+        var encoder = try OpusCustomEncoder(mode: mode, channels: 1)
+        let pcm = (0..<256).map { Int16(($0-128)*91) }
+        for _ in 0..<3 {
+            XCTAssertThrowsError(try encoder.encode(pcm, bytes: 1))
+            XCTAssertEqual(try encoder.encode(pcm, bytes: 2), [0x08, 0xf6])
+            XCTAssertEqual(encoder.finalRange, 0x01bffc80)
+        }
+    }
+
     func testCallerBuffersAndSlices() throws {
         let mode = try OpusCustomMode(sampleRate: 44100, frameSize: 256)
         var encoder = try OpusCustomEncoder(mode: mode, channels: 2)

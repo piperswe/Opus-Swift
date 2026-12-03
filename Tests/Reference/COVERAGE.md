@@ -117,6 +117,8 @@ The projection encoder corpus covers all ten family-3 layouts, both PCM entry po
 
 All 300 custom packets and final ranges per configuration are compared byte for byte before cross-decoding. The floating-point transform fixtures also fingerprint each forward and inverse FFT and MDCT at every supported transform size within the 8 kHz/80, 44.1 kHz/256 and 96 kHz/960 modes.
 
+An additional 300 packets per configuration cycle live encoders through capacities from 2 to 241 bytes and compare the exact bytes and final ranges.
+
 A further 960 custom packets per arithmetic configuration compare VBR, constrained VBR, bitrate, precision, loss, stereo phase inversion, reset and a live encoder copy before every packet against the release. The native decoder checks phase inversion, lookahead and complexity controls.
 
 The custom demo comparison checks seven argument and file cases and 32 loopbacks in each arithmetic configuration. Eight additional fixed-point loopbacks simulate packet loss. Fixed-point PCM must match exactly. Floating-point custom transforms allow one Int16 count per sample.

@@ -13,6 +13,9 @@ for rate, size in modes:
         controlled = [subprocess.check_output([codec, "--controls", *args], timeout=120) for codec in codecs]
         if controlled[0] != controlled[1]:
             raise ValueError(f"Custom encoder control sequence differs at {args}")
+        limited = [subprocess.check_output([codec, "--capacities", *args], timeout=120) for codec in codecs]
+        if limited[0] != limited[1]:
+            raise ValueError(f"Custom packet capacity sequence differs at {args}")
         baseline = None
         for encoder in codecs:
             with tempfile.TemporaryFile() as packets:
@@ -39,4 +42,4 @@ for rate, size in modes:
             delta = max(abs(a[0]-b[0]) for a,b in zip(*(struct.iter_unpack("<h", data) for data in outputs)))
             if delta > 1:
                 raise ValueError(f"{args}: maximum PCM difference {delta}")
-print("300 custom packets, 960 custom control packets and 40 custom-mode cross-decoding comparisons passed")
+print("300 custom packets, 300 capacity-limited packets, 960 custom control packets and 40 custom-mode cross-decoding comparisons passed")
