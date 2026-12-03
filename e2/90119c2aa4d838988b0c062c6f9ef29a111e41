@@ -1,0 +1,31 @@
+Sources/Opus/CELT/BandDecoder.swift
+  s_321ba37b581bb5::t_471a13d2ecb573 218,224,232,237
+Sources/Opus/CELT/SpectralAnalysis.swift
+  s_321ba37b581bb5::t_471a13d2ecb573 89,92-96,100,107-114,120
+Tests/Reference/fixed-resolution.c
+  s_321ba37b581bb5::t_471a13d2ecb573 1-34
+Tests/OpusTests/Fixtures/fixed-resolution.txt
+  s_321ba37b581bb5::t_471a13d2ecb573 1-512
+Tests/OpusTests/FixedTransformTests.swift
+  s_321ba37b581bb5::t_dc44316f742b34 7-39
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_b62a9d1151bf06 102-105
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_6f60127476cef6 30-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e290119c2aa4d838988b0c062c6f9ef29a111e41",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
