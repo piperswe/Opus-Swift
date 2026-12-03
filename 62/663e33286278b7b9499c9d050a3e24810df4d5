@@ -1,0 +1,42 @@
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_d0fa098b04b945 78-79,116-117,127-128,163-164,166,168-170,175,178-185,235,238,243-244
+Tests/OpusTests/Fixtures/voiced-quantizer.txt
+  s_321ba37b581bb5::t_2f3403c477bf0e 1-288
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_6c3a9e9ab83738 25-26,28-31
+  s_321ba37b581bb5::t_4a343f0c8cb034 8-13,48,51,56-68
+Tests/Reference/voiced-quantizer.c
+  s_321ba37b581bb5::t_2f3403c477bf0e 1-38
+README.md
+  s_321ba37b581bb5::t_8fac9a0638aee5 5
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_dd2d2c567b5839 452,455,771,816-818,911-915
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_db53d8f0dc044c 9-13,30,39-40,44-53,55-56,64,69,72,86-87,93,103-114,123,135-136,144,191,204,216,249,288-311,314-315,317-318,320-322
+Sources/Opus/SILK/NoiseQuantizer.swift
+  s_321ba37b581bb5::t_8a051f34a263f5 1,7-16,23,26-27,46,60-62,107-109,113,116-123,132-141,146-188,192-202,207,232,234,238-241,246,253,256-258
+Tests/OpusTests/VoicedQuantizerTests.swift
+  s_321ba37b581bb5::t_2f6cf4e0fa440b 1-46
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_48188832dbccd2 94
+Tests/Reference/speech-corpus.c
+  s_321ba37b581bb5::t_67487f9cb40230 6,12-14,28-30
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_f81bbe4735d921 39,45-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "62663e33286278b7b9499c9d050a3e24810df4d5",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
