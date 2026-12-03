@@ -125,6 +125,8 @@ The fixed-point SILK fixtures check 528 pitch-whitening frames and 720 pitch-sea
 
 `fixed-silk-shaping.c` compares the fixed-point noise-shaping filters, gains, low-frequency and harmonic shaping, smoothing history and quantizer cost over 660 voiced and unvoiced frames.
 
+The `FixedPoint` trait replays all 768 forced-SILK packet comparisons from `speech-corpus.c` with its own scalar fixtures. These include mono and stereo, periodic and noisy input, variable and constant bitrate, in-band FEC, and changes from 20 to 120 ms on live encoders.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

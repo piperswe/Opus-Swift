@@ -3,7 +3,6 @@ import XCTest
 @testable import Opus
 
 final class EncoderTests: XCTestCase {
-    #if !FixedPoint
     func testWidebandSpeechAgainstScalarReference() throws {
         try compareSpeechCorpus(periodic: false)
         try compareSpeechCorpus(periodic: true)
@@ -18,7 +17,13 @@ final class EncoderTests: XCTestCase {
     }
 
     private func compareSpeechCorpus(periodic: Bool, fec: Bool = false, varied: Bool = false) throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: varied ? "long-speech" : fec ? "redundant-speech" : (periodic ? "voiced" : "unvoiced"), withExtension: "bit", subdirectory: "Fixtures"))
+        let fixture = varied ? "long-speech" : fec ? "redundant-speech" : (periodic ? "voiced" : "unvoiced")
+        #if FixedPoint
+        let resource = "fixed-"+fixture
+        #else
+        let resource = fixture
+        #endif
+        let url = try XCTUnwrap(Bundle.module.url(forResource: resource, withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
         for channels in 1...2 {
@@ -57,6 +62,7 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor,data.count)
     }
 
+    #if !FixedPoint
     func testModeTransitionPacketsAgainstReference() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "forced-modes", withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
