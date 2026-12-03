@@ -38,13 +38,25 @@ Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`
 | SILK `test_unit_LPC_inv_pred_gain` | Orders, coefficient shifts, stability and impulse response → `testLPCStability` | Full iteration count uses `OPUS_FULL_TESTS=1` |
 | `test_opus_api` | `test_dec_api`, `test_msdec_api`, `test_parse`, `test_enc_api`, `test_repacketizer_api` → portions in `DecoderTests`, `EncoderTests`, `PacketsTests` and C clients | The original API program passed 115,421,979 calls against the Swift ABI on macOS and Linux. Some argument sweeps still use C. The upstream malloc-hook case is conditional on allocator support |
 | `test_opus_decode` | Initial PLC/reset, all 64 TOCs, loss sequences, exhaustive three-byte checksums, random sizes, mode pairs, repeated pairs, selected packets and soft clip → `UpstreamDecoderTests` | Swift uses deterministic inputs. The original C program also runs independently against the Swift ABI |
-| `test_opus_encode` | `test_encode` and `fuzz_encoder_settings` → `testChangingEncoderSettings`. The three `run_test1` scenarios → `testForcedModesAndRateControls`, `testDualMonoModeAndRateChanges`, and `testFrameSizeSwitching` | The original encoder program, including all seven regressions and payload perturbations, passes through the Swift ABI on macOS. Swift cases use separate seed-42 sequences. The seven regression fixtures still run through C |
+| `test_opus_encode` | `test_encode` and `fuzz_encoder_settings` → `testChangingEncoderSettings`. The three `run_test1` scenarios → `testForcedModesAndRateControls`, `testDualMonoModeAndRateChanges`, and `testFrameSizeSwitching` | The original encoder program, including all seven regressions and payload perturbations, passes through the Swift ABI on macOS and Linux. Swift cases use separate seed-42 sequences. See the seven regression cases below |
 | `test_opus_padding` | Packet padding fields, size limits, multistream pad/unpad → `testPaddingBoundariesAndSubstreamLengths` | Upstream dedicated overflow case |
 | `test_opus_extensions` | Generate success, zero, padding, parse and rejection, repacketizer merge → `testExtensions`, `testExtensionsAcrossMergedPackets` | Seeded parse loop and output ranges in `testRandomExtensionsParse` and `testExtensionOutputRange`. Swift array slices enforce nonnegative sizes |
 | `test_opus_projection` | `test_simple_matrix` → `testSimpleMatrix`. `test_creation_arguments` and `test_encode_decode` → `testProjectionCreationArgumentsAndMusic` | The original projection program also runs against the Swift library. Its private matrix probes link the release matrix helper |
 | `test_opus_dred` | `test_random_dred` → `DREDTests.testRandomDRED`, including 10,000,000 seeded packets in full mode | Model, encoder, copy and recovery checks use release fixtures and the C compatibility library |
 
-The separate encoder regression cases in `tests/opus_encode_regressions.c` still require Swift equivalents: `celt_ec_internal_error`, `mscbr_encode_fail10`, `mscbr_encode_fail`, `surround_analysis_uninit`, `ec_enc_shrink_assert`, `ec_enc_shrink_assert2`, and `silk_gain_assert`.
+### Encoder regression cases
+
+| `tests/opus_encode_regressions.c` | `EncoderRegressionTests` |
+| --- | --- |
+| `celt_ec_internal_error` | `testCELTControlChanges` |
+| `mscbr_encode_fail10` | `testLargeCoupledLayout` |
+| `mscbr_encode_fail` | `testLowBitrateMultistream` |
+| `surround_analysis_uninit` | `testSurroundRateChange` |
+| `ec_enc_shrink_assert` | `testConstrainedOutputAfterRateChange` |
+| `ec_enc_shrink_assert2` | `testShortOutputAfterSilence` |
+| `silk_gain_assert` | `testLowRateLongSpeechPacket` |
+
+The Swift cases replay the public controls and output capacities. Six use the release PCM. The surround case exercises the same layout and control changes with deterministic three-channel PCM. The original C encoder test includes all seven original inputs. `encoder-regressions.pcm` contains the nonzero release sample arrays used by Swift in little-endian Int16 order, SHA-256 `a9d52abb5214d0340083bb1cc9737112437b6fe2d66451802a8900ad9ef76563`. The other input buffers are initialized in the tests.
 
 ## Independent checks
 
