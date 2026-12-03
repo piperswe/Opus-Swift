@@ -1,0 +1,21 @@
+README.md
+  s_321ba37b581bb5::t_7290c6b8280dfd 41
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_7bbea76bd411f4 183-187,264-269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc7686a4ef0ce49a3fea779adb881d03f2d446b1",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
