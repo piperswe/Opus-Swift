@@ -65,10 +65,10 @@ struct CELTPrefilter {
                 for j in 0..<n {
                     let i = 1024+j
                     if j < start {
-                        time[ch][overlap+j] = previous.accumulate(x[i], from: x, at: i, weight: -1)
+                        time[ch][overlap+j] = previous.transition(to: previous,input: x,at: i,fraction: 1,sign: -1)
                     } else {
                         let phase = j-start
-                        let fraction = phase < overlap ? geometry.window[phase]*geometry.window[phase] : 1
+                        let fraction = geometry.combFraction(at: phase)
                         time[ch][overlap+j] = previous.transition(to: filter, input: x, at: i, fraction: fraction, sign: -1)
                     }
                 }

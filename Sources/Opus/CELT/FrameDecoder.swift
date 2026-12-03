@@ -8,7 +8,36 @@ struct CombFilter: Equatable {
     static let off = CombFilter(period: 0, gain: 0, tap: 0)
     static let taps: [[Float]] = [[0.306640625,0.2170410156,0.1296386719],
                                    [0.4638671875,0.2680664062,0], [0.7998046875,0.1000976562,0]]
-    func accumulate(_ sample: Float, from buffer: [Float], at i: Int, weight: Float) -> Float {
+    #if FixedPoint
+    // The constant-coefficient path uses rounded tap gains directly. The overlap
+    // path multiplies those gains by the squared Q15 window before filtering.
+    func fixedSample(to next: Self, at i: Int, fraction: Int, sign: Int, from read: (Int) -> Int) -> Int {
+        let x = read(i)
+        if gain == 0 && next.gain == 0 { return x }
+        func contribution(_ filter: Self, weight: Int?) -> Int {
+            guard filter.gain != 0 else { return 0 }
+            let taps = Self.taps[filter.tap]
+            let g = sign*Int(filter.gain*32768)
+            func coefficient(_ index: Int) -> Int {
+                let tap = (g*Int((taps[index]*32768).rounded())+16384) >> 15
+                return weight.map { ($0*tap) >> 15 } ?? tap
+            }
+            let j = i-max(15,filter.period)
+            return ((coefficient(0)*read(j)) >> 15)
+                + ((coefficient(1)*(read(j+1)+read(j-1))) >> 15)
+                + ((coefficient(2)*(read(j+2)+read(j-2))) >> 15)
+        }
+        let y: Int
+        if self == next || fraction == 32768 {
+            if next.gain == 0 { return x }
+            y = x+contribution(next,weight: nil)
+        } else {
+            y = x+contribution(self,weight: 32767-fraction)+contribution(next,weight: fraction)
+        }
+        return max(-300000000,min(300000000,y))
+    }
+    #else
+    private func accumulate(_ sample: Float, from buffer: [Float], at i: Int, weight: Float) -> Float {
         guard gain != 0, weight != 0 else { return sample }
         let j = i - max(15, period), taps = Self.taps[tap]
         let center = weight * (gain * taps[0])
@@ -17,13 +46,21 @@ struct CombFilter: Equatable {
         return sample + center * buffer[j] + inner * (buffer[j+1] + buffer[j-1])
             + outer * (buffer[j+2] + buffer[j-2])
     }
+    #endif
 
     func transition(to next: Self, input: [Float], at i: Int, fraction: Float, sign: Float) -> Float {
+        #if FixedPoint
+        let y = fixedSample(to: next,at: i,fraction: Int(fraction*32768),sign: sign < 0 ? -1 : 1) {
+            CELTGeometry.signalQ12(input[$0])
+        }
+        return Float(y)/4096
+        #else
         if self == next || fraction == 1 {
             return next.accumulate(input[i], from: input, at: i, weight: sign)
         }
         let initial = accumulate(input[i], from: input, at: i, weight: sign * (1 - fraction))
         return next.accumulate(initial, from: input, at: i, weight: sign * fraction)
+        #endif
     }
 }
 
@@ -34,7 +71,7 @@ struct CELTFrameDecoder {
     private var prior = [Float](repeating: -28, count: 42)
     private var overlap = Array(repeating: [Float](repeating: 0, count: 60), count: 2)
     private var history = Array(repeating: [Float](repeating: 0, count: 2048), count: 2)
-    private var emphasis: [Float] = [0,0]
+    private var emphasis = CELTEmphasis()
     private var filter = CombFilter.off, oldFilter = CombFilter.off
     private var lossDuration = 0, lastPitch = 0
     private var skipPitch = true
@@ -278,11 +315,10 @@ struct CELTFrameDecoder {
             for i in 0..<n {
                 let a = i < geometry.shortSize ? oldFilter : filter, b = i < geometry.shortSize ? filter : nextFilter
                 let j = 2048+i, phase = i < geometry.shortSize ? i : i-geometry.shortSize
-                let weight = phase < geometry.window.count ? geometry.window[phase] * geometry.window[phase] : 1
+                let weight = geometry.combFraction(at: phase)
                 signal[j] = a.transition(to: b, input: signal, at: j, fraction: weight, sign: 1)
-                let sample = signal[j] + 1e-30 + emphasis[ch]
-                emphasis[ch] = geometry.preemphasis[0]*sample-geometry.preemphasis[1]*signal[j]
-                if i.isMultiple(of: downsample) { pcm[(i/downsample)*channels+ch] = geometry.preemphasis[3]*sample / 32768 }
+                let sample = emphasis.synthesis(signal[j],geometry: geometry,channel: ch)
+                if i.isMultiple(of: downsample) { pcm[(i/downsample)*channels+ch] = sample }
             }
             history[ch] = Array(signal.suffix(2048))
         }
@@ -307,9 +343,10 @@ extension CELTFrameDecoder {
     static let stateWordCount = 3*42 + 2*60 + 2*2048 + 2 + 6 + 2 + 3 + 48 + 42
 
     func writeState(into words: inout [UInt32]) {
-        for array in [energies, previous, prior, overlap[0], overlap[1], history[0], history[1], emphasis] {
+        for array in [energies, previous, prior, overlap[0], overlap[1], history[0], history[1]] {
             words += array.map(\.bitPattern)
         }
+        words += emphasis.words
         for comb in [filter, oldFilter] {
             words += [UInt32(comb.period), comb.gain.bitPattern, UInt32(comb.tap)]
         }
@@ -329,7 +366,7 @@ extension CELTFrameDecoder {
         energies = floats(2*geometry.bands); previous = floats(2*geometry.bands); prior = floats(2*geometry.bands)
         overlap = [floats(geometry.window.count/2), floats(geometry.window.count/2)]
         history = [floats(2048), floats(2048)]
-        emphasis = floats(2)
+        emphasis = CELTEmphasis(restoring: words.baseAddress!+cursor); cursor += 2
         filter = comb(); oldFilter = comb()
         finalRange = words[cursor]; phaseInversionDisabled = words[cursor+1] != 0
         lossDuration = Int(words[cursor+2]); lastPitch = Int(words[cursor+3]); skipPitch = words[cursor+4] != 0
@@ -369,14 +406,13 @@ extension CELTFrameDecoder {
                 signal = CELTPitch.extrapolate(history[ch],period: lastPitch,count: n+window.count,filter: plcFilter[ch],first: lossDuration == 0)
                 let extended = history[ch] + signal
                 let base = history[ch].count+n
-                let tail = (0..<window.count).map { filter.accumulate(signal[n+$0], from: extended, at: base+$0, weight: -1) }
+                let tail = (0..<window.count).map { filter.transition(to: filter,input: extended,at: base+$0,fraction: 1,sign: -1) }
                 for i in 0..<window.count/2 { overlap[ch][i] = window[i]*tail[window.count-1-i]+window[window.count-1-i]*tail[i] }
             }
             history[ch] = Array((history[ch]+signal.prefix(n)).suffix(2048))
             for i in 0..<n {
-                let x = signal[i]+1e-30+emphasis[ch]
-                emphasis[ch] = geometry.preemphasis[0]*x-geometry.preemphasis[1]*signal[i]
-                if i.isMultiple(of: downsample) { pcm[(i/downsample)*channels+ch] = geometry.preemphasis[3]*x/32768 }
+                let sample = emphasis.synthesis(signal[i],geometry: geometry,channel: ch)
+                if i.isMultiple(of: downsample) { pcm[(i/downsample)*channels+ch] = sample }
             }
         }
         if noise { skipPitch = true }

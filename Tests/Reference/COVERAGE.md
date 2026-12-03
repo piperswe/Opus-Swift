@@ -93,6 +93,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.
 
+`fixed-comb.c` checks all 240 output samples in each of 192 frames against the scalar comb filter. The inputs exercise overlap, gain and pitch changes, saturation, and both in-place and out-of-place filtering. `fixed-emphasis.c` checks analysis and synthesis outputs and all four channel memory words across 192 frames at four custom rates, in mono and stereo, with three resampling factors. `FixedFilterTests` replays both fixtures offline.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

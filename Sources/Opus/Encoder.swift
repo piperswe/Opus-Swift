@@ -142,7 +142,7 @@ public struct OpusEncoder: Sendable {
     private var energyError = [Float](repeating: 0,count: 42)
     private var energies = [Float](repeating: 0,count: 42)
     private var overlap = Array(repeating: [Float](repeating: 0,count: 120),count: 2)
-    private var emphasis: [Float] = [0,0]
+    private var emphasis = CELTEmphasis()
 
     public init(sampleRate: Int, channels: Int, bitrate: Int = 64000, application: OpusApplication = .restrictedLowDelay) throws {
         guard [8000,12000,16000,24000,48000].contains(sampleRate), (1...2).contains(channels),
@@ -162,7 +162,7 @@ public struct OpusEncoder: Sendable {
         energies = .init(repeating: 0,count: 42)
         overlap = .init(repeating: .init(repeating: 0,count: 120),count: 2)
         energyError = .init(repeating: 0,count: energies.count); delayedIntra = 1; allocationHistory = EncoderAllocation()
-        emphasis = [0,0]
+        emphasis = CELTEmphasis()
         prefilter = CELTPrefilter()
         celtRange = 0; overlapPeak = 0
         consecutiveTransients = 0
@@ -713,13 +713,7 @@ public struct OpusEncoder: Sendable {
             var input = overlap[ch]
             for i in 0..<n {
                 let x = i.isMultiple(of: up) ? min(2,max(-2,pcm[(i/up)*c+ch]))*32768 : 0
-                if geometry.preemphasis[1] == 0 {
-                    input.append(x-emphasis[ch]); emphasis[ch] = x*geometry.preemphasis[0]
-                } else {
-                    let scaled = x*geometry.preemphasis[2], filtered = scaled+emphasis[ch]
-                    input.append(filtered)
-                    emphasis[ch] = geometry.preemphasis[1]*filtered-geometry.preemphasis[0]*scaled
-                }
+                input.append(emphasis.analysis(x,geometry: geometry,channel: ch))
             }
             time.append(input)
         }
@@ -1028,7 +1022,8 @@ extension OpusEncoder {
         data += [UInt32(flags | (isLFE ? 128 : 0) | (lsbDepth << 8) | (Int(frameDuration.rawValue-5000) << 16)),UInt32(quietDuration)]
         data += allocationWords
         data += [delayedIntra.bitPattern, UInt32(consecutiveTransients)]
-        for a in [energyError,energies,overlap[0],overlap[1],emphasis] { data += a.map(\.bitPattern) }
+        for a in [energyError,energies,overlap[0],overlap[1]] { data += a.map(\.bitPattern) }
+        data += emphasis.words
         data += prefilter.archive()
         data += [UInt32(speech.internalRate),UInt32(speech.inputChannels),UInt32(lastCodedHeader.map { Int($0.toc)+1 } ?? 0)]
         for sampler in speech.resamplers { data += sampler.encoderState() }
@@ -1114,7 +1109,8 @@ extension OpusEncoder {
             defer { cursor += count }
             return UnsafeBufferPointer(start: words+cursor,count: count).map(Float.init(bitPattern:))
         }
-        energyError = floats(42); energies = floats(42); overlap = [floats(120),floats(120)]; emphasis = floats(2)
+        energyError = floats(42); energies = floats(42); overlap = [floats(120),floats(120)]
+        emphasis = CELTEmphasis(restoring: words+cursor); cursor += 2
         prefilter = CELTPrefilter(words+cursor); cursor += CELTPrefilter.storageWords
         speech.internalRate = Int(words[cursor]); speech.inputChannels = Int(words[cursor+1])
         lastCodedHeader = words[cursor+2] == 0 ? nil : PacketHeader(toc: UInt8(words[cursor+2]-1))
@@ -1214,9 +1210,10 @@ extension OpusEncoder {
     func customState() -> [UInt32] {
         var words = [finalRange, delayedIntra.bitPattern, UInt32(consecutiveTransients)]
         words += allocationWords
-        for values in [energyError, energies, overlap[0], overlap[1], emphasis] {
+        for values in [energyError, energies, overlap[0], overlap[1]] {
             words += values.map(\.bitPattern)
         }
+        words += emphasis.words
         words.append(overlapPeak.bitPattern)
         words += prefilter.archive()
         return words
@@ -1235,7 +1232,7 @@ extension OpusEncoder {
         energyError = read(2*geometry.bands)
         energies = read(2*geometry.bands)
         overlap = [read(geometry.window.count),read(geometry.window.count)]
-        emphasis = read(2)
+        emphasis = CELTEmphasis(restoring: words.baseAddress!+offset); offset += 2
         overlapPeak = Float(bitPattern: words[offset])
         prefilter = CELTPrefilter(words.baseAddress!+offset+1)
     }
