@@ -86,6 +86,12 @@ The DRED settings driver links the scalar neural kernels explicitly. Both macOS 
 
 The first five DRED settings match for all 11,102 packets and final ranges. These include the 8 kHz mono, 64 kbit/s, 5 ms CELT packet at sample 5960 and the change to 60 ms SILK with prediction disabled. The independent `silence-transition.c` corpus compares 300 packets and ranges across four transitions from silence to seeded noise in each arithmetic configuration. The `--reduced-dependency` speech corpus checks all 192 packets while enabling and disabling prediction in mono and stereo under CBR and VBR. The C client also copies the live encoder before each of those frames. The full 200-setting fingerprints track the input controls. Packet and final-range comparisons for the dedicated DRED corpus are described below.
 
+### Expanded encoder packet comparison
+
+Run `python3 Tests/Reference/encoder-settings.py BUILT_REFERENCE --compare-library NATIVE_BIN` to compare packets and final ranges from every frame in the 200 configurations. Use a DRED-enabled reference and Swift `OpusC` library for the DRED corpus. Both encoders receive the same settings and PCM, including after a recovery decision changes. The command prints the first divergent frame and its controls in each affected configuration, then exits nonzero if any records differ.
+
+On macOS arm64 at codec revision `38cc023`, 370,802 of 399,055 records matched. All records matched in 147 of 200 configurations. Configuration 12 first differed at frame 0, an 80 ms, 8 kHz mono packet at 6 kbit/s with DTX and DRED enabled. The scalar release produced 50 bytes with final range `099d3a0f`. Swift produced 44 bytes with final range `0084107e`.
+
 ### Encoder regression cases
 
 | `tests/opus_encode_regressions.c` | `EncoderRegressionTests` |
