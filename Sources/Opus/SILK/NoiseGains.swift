@@ -157,18 +157,13 @@ extension SILKNoiseGains {
         return result
     }
 
-    static func residualGains(_ analysis: [Float], coefficients: [Float], subframe: Int, noise: Result) -> [Int] {
-        let order = coefficients.count, stride = order+subframe
+    static func residualGains(_ analysis: [Float], coefficients: [[Float]], subframe: Int, noise: Result) -> [Int] {
+        let order = coefficients[0].count, stride = order+subframe
         let inverseLimit = Float(pow(2.0, Double(0.33*(21-noise.snr)))/Double(subframe))
-        var residual = [Float](repeating: 0, count: subframe)
         return noise.gains.enumerated().map { k, gain in
-            for i in 0..<subframe {
-                let pos = k*stride+order+i
-                var prediction = analysis[pos-1]*coefficients[0]
-                for j in 1..<order { prediction += analysis[pos-j-1]*coefficients[j] }
-                residual[i] = analysis[pos]-prediction
-            }
-            let energy = Float(Double(gain*gain)*SILKLinearPrediction.innerProduct(residual, 0, 0, subframe))
+            let lpc = coefficients[k/2]
+            let power = SILKLinearPrediction.residualEnergy(analysis, start: k*stride+order, count: subframe, coefficients: lpc)
+            let energy = Float(Double(gain*gain)*power)
             let limited = min(32767, (gain*gain+energy*inverseLimit).squareRoot())
             return Int(limited*65536)
         }

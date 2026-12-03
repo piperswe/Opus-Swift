@@ -38,7 +38,7 @@ final class PitchAnalysisTests: XCTestCase {
                     let start = 20*rate-order+k*subframe, inverse = 1/gain
                     analysis += input[start..<start+subframe+order].map { $0*inverse }
                 }
-                let linear = SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframe, noise: gains)
+                let linear = SILKNoiseGains.residualGains(analysis, coefficients: [coefficients,coefficients], subframe: subframe, noise: gains)
                 let quantized = SILKNoiseGains.quantize(linear, previous: frame%64, conditional: frame%2 == 1)
                 for i in linear.indices {
                     quantHash = (quantHash ^ UInt32(linear[i])) &* 16777619

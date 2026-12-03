@@ -85,7 +85,13 @@ enum SILKSpectralQuantizer {
         return SILKLinearPrediction.stabilize(frequencies, spacing: spacing)
     }
 
-    static func quantize(_ input: [Int], mu: Int, survivors: Int, signalType: Int) -> Result {
+    private static func frequencyWeights(_ input: [Int]) -> [Int] {
+        let bounded = [0]+input+[32768]
+        let gaps = zip(bounded.dropFirst(), bounded).map { 131072/max(1, $0-$1) }
+        return zip(gaps, gaps.dropFirst()).map { min(32767, $0+$1) }
+    }
+
+    static func quantize(_ input: [Int], mu: Int, survivors: Int, signalType: Int, previous: [Int] = [], factor: Int = 4) -> Result {
         typealias T = SILKTables
         let order = input.count, wide = order == 16
         let cb = wide ? T.NLSF_CB1_WB_Q8 : T.NLSF_CB1_NB_MB_Q8
@@ -95,9 +101,12 @@ enum SILKSpectralQuantizer {
         let predictors = wide ? T.NLSF_PRED_WB_Q8 : T.NLSF_PRED_NB_MB_Q8
         let rates = wide ? T.NLSF_CB2_BITS_WB_Q5 : T.NLSF_CB2_BITS_NB_MB_Q5
         let icdf = wide ? T.NLSF_CB1_iCDF_WB : T.NLSF_CB1_iCDF_NB_MB
-        let bounded = [0]+input+[32768]
-        let gaps = zip(bounded.dropFirst(), bounded).map { 131072/max(1, $0-$1) }
-        let weights = zip(gaps, gaps.dropFirst()).map { min(32767, $0+$1) }
+        var weights = frequencyWeights(input)
+        if factor < 4 {
+            let mixed = SILKLinearPrediction.interpolate(from: previous, to: input, factor: factor)
+            let first = frequencyWeights(mixed), square = (factor*factor) << 11
+            for i in weights.indices { weights[i] = (weights[i] >> 1)+((first[i]*square) >> 16) }
+        }
         let frequencies = SILKLinearPrediction.stabilize(input, spacing: spacing)
         let errors = (0..<32).map { index -> Int in
             var total = 0, previous = 0

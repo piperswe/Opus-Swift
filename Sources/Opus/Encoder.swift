@@ -742,7 +742,7 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2)+1
+        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17)+1
         #if DRED
         return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
         #else
@@ -779,6 +779,11 @@ extension OpusEncoder {
         for buffer in speech.analysisBuffers {
             data += buffer.samples.map(\.bitPattern)
             data.append(UInt32(buffer.lastDuration))
+        }
+        for frequencies in speech.frequencies {
+            data.append(UInt32(frequencies.count))
+            data += frequencies.map(UInt32.init)
+            data += repeatElement(0, count: 16-frequencies.count)
         }
         data += speech.frameSeeds.map(UInt32.init)
         data.append(UInt32(speech.previousMidOffset << 1) | (speech.previousMidOnly ? 1 : 0))
@@ -859,6 +864,11 @@ extension OpusEncoder {
             speech.analysisBuffers[ch].samples = floats(SILKAnalysisBuffer.capacity)
             speech.analysisBuffers[ch].lastDuration = Int(words[cursor])
             cursor += 1
+        }
+        for ch in speech.frequencies.indices {
+            let count = Int(words[cursor])
+            speech.frequencies[ch] = (0..<count).map { Int(words[cursor+1+$0]) }
+            cursor += 17
         }
         speech.frameSeeds = [Int(words[cursor]),Int(words[cursor+1])]
         speech.previousMidOnly = words[cursor+2]&1 != 0

@@ -83,7 +83,7 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `voice-activity.c` fingerprints speech activity, spectral tilt and all four band quality scores across 1,200 successive frames for each SILK rate and duration. `VoiceActivityTests` compares all six runs against the scalar reference.
 
-`lpc-analysis.c` checks both LPC orders and the two- and four-subframe configurations at 8, 12 and 16 kHz. Across 768 input frames, `SpectralAnalysisTests` compares all Burg coefficient bit patterns, residual energies, unquantized spectral frequencies, trellis costs, codebook paths, and reconstructed frequencies. The inputs include silence, a repeating waveform and noise, with varying gain limits and first-stage survivor counts.
+`lpc-analysis.c` checks both LPC orders and the two- and four-subframe configurations at 8, 12 and 16 kHz. Across 768 input frames, `SpectralAnalysisTests` compares all Burg coefficient bit patterns, residual energies, unquantized spectral frequencies, trellis costs, codebook paths, and reconstructed frequencies. A second comparison retains the preceding spectrum, exercises the four-subframe interpolation search and checks its chosen factor, quantized indices and both half-frame LPC filters. The inputs include silence, a repeating waveform and noise, with varying gain limits and first-stage survivor counts.
 
 `stereo-analysis.c` varies the bitrate, speech activity and panning over 100 consecutive frames at both frame durations and all three internal rates. The Swift comparison covers every mid and side sample, quantized stereo predictor index, channel bitrate, and mid-only flag. The encoder C client copies live speech and restricted-low-delay states before each encode.
 

@@ -127,9 +127,7 @@ struct SILKSynthesis {
         if history.count != memoryLength { history = .init(repeating: 0, count: memoryLength) }
         var second = SILKLinearPrediction.coefficients(frame.frequencies)
         let interpolate = frame.interpolation < 4 && !previousFrequencies.isEmpty
-        var first = interpolate ? SILKLinearPrediction.coefficients(zip(previousFrequencies,frame.frequencies).map {
-            $0 + ((($1-$0)*frame.interpolation) >> 2)
-        }) : second
+        var first = interpolate ? SILKLinearPrediction.coefficients(SILKLinearPrediction.interpolate(from: previousFrequencies, to: frame.frequencies, factor: frame.interpolation)) : second
         let unexpanded = second
         if plc.count > 0 {
             first = SILKConcealment.expand(first,by: 63570)

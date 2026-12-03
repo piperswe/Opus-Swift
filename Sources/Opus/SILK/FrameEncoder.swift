@@ -6,6 +6,7 @@ struct SILKFrameEncoder: Sendable {
     var memory = Array(repeating: [Float](repeating: 0,count: 16),count: 2)
     var analysisBuffers = [SILKAnalysisBuffer(), SILKAnalysisBuffer()]
     var frameSeeds = [0,0]
+    var frequencies = [[Int](),[Int]()]
     var previousMidOnly = false
     var previousMidOffset = 0
     var gainIndex = [10,10]
@@ -20,12 +21,13 @@ struct SILKFrameEncoder: Sendable {
 
     private struct Prediction {
         let spectrum: SILKSpectralQuantizer.Result
-        let coefficients: [Float]
+        let coefficients: [[Float]]
+        let interpolation: Int
         let gainsQ16: [Int]
     }
 
     private static func prediction(_ input: [Float], previous: [Float], rate: Int,
-                                   complexity: Int, activity: Int, firstFrame: Bool, noise: SILKNoiseGains.Result? = nil) -> Prediction {
+                                   complexity: Int, activity: Int, firstFrame: Bool, previousSpectrum: [Int] = [], noise: SILKNoiseGains.Result? = nil) -> Prediction {
         let order = rate == 16 ? 16 : 10, subframeLength = rate*5
         let blocks = input.count/subframeLength
         let signal = previous.suffix(order)+input
@@ -36,22 +38,26 @@ struct SILKFrameEncoder: Sendable {
             let inverseGain = 1/(noise?.gains[k] ?? 1)
             analysis += signal[offset..<(offset+order+subframeLength)].map { $0*inverseGain }
         }
-        let (a, _) = SILKLinearPrediction.burg(analysis, order: order, blocks: blocks,
-                                             minimumInverseGain: firstFrame ? 0.01 : 0.0001/(0.25+0.75*(noise?.codingQuality ?? 1)))
-        let frequencies = SILKLinearPrediction.spectralFrequencies(a.map { Int(($0*65536).rounded(.toNearestOrEven)) })
-        var mu = 3146 + ((-268435*activity) >> 16)
+        let minimumGain: Float = firstFrame ? 0.01 : 0.0001/(0.25+0.75*(noise?.codingQuality ?? 1))
+        let previousSpectrum = complexity >= 4 && !firstFrame ? previousSpectrum : []
+        let (frequencies, factor) = SILKLinearPrediction.analyzeSpectrum(analysis, order: order, blocks: blocks,
+                                                                        minimumGain: minimumGain, previous: previousSpectrum)
+        var mu = 3146 + ((-268434*activity) >> 16)
         if blocks == 2 { mu += mu >> 1 }
         let survivors = [2,3,2,4,6,6,8,8,16,16,16][complexity]
         let spectrum = SILKSpectralQuantizer.quantize(frequencies, mu: mu, survivors: survivors,
-                                                      signalType: activity >= 13 ? 1 : 0)
-        let coefficients = SILKLinearPrediction.coefficients(spectrum.frequencies).map { Float($0)/4096 }
+                                                      signalType: activity >= 13 ? 1 : 0, previous: previousSpectrum, factor: factor)
+        let second = SILKLinearPrediction.coefficients(spectrum.frequencies).map { Float($0)/4096 }
+        let mixed = factor == 4 ? [] : SILKLinearPrediction.interpolate(from: previousSpectrum, to: spectrum.frequencies, factor: factor)
+        let first = factor == 4 ? second : SILKLinearPrediction.coefficients(mixed).map { Float($0)/4096 }
+        let coefficients = [first,second]
         let gains = noise.map { SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframeLength, noise: $0) } ?? []
-        return Prediction(spectrum: spectrum, coefficients: coefficients, gainsQ16: gains)
+        return Prediction(spectrum: spectrum, coefficients: coefficients, interpolation: factor, gainsQ16: gains)
     }
 
     private func component(_ input: [Float], channel: Int, rate: Int, gains: SILKNoiseGains.Quantized, active: Bool,
                            candidate: Prediction, initialSeed: Int, offset: Int, penalty: Float = 0, coder: inout RangeEncoder) -> [Float] {
-        let index = candidate.spectrum.first, a = candidate.coefficients, order = a.count, subframes = input.count/(5*rate)
+        let index = candidate.spectrum.first, order = candidate.coefficients[0].count, subframes = input.count/(5*rate)
         let type = active ? 1 : 0
         coder.silkSymbol(offset,active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
         let gain = gains.symbols[0]
@@ -68,12 +74,12 @@ struct SILKFrameEncoder: Sendable {
             coder.silkSymbol(min(8, max(0, symbol+4)), tables, offset: ((selector >> 1)&7)*9)
             if abs(symbol) >= 4 { coder.silkSymbol(abs(symbol)-4, T.NLSF_EXT_iCDF) }
         }
-        if subframes == 4 { coder.silkSymbol(4,T.NLSF_interpolation_factor_iCDF) }
+        if subframes == 4 { coder.silkSymbol(candidate.interpolation,T.NLSF_interpolation_factor_iCDF) }
         coder.silkSymbol(initialSeed,T.uniform4_iCDF)
         let offsetQ10 = offset == 0 ? 100 : 240
         var seed = Int32(initialSeed), history = memory[channel], pulses = [Int]()
         for (i, x) in input.enumerated() {
-            let step = gains.steps[i/(5*rate)]
+            let block = i/(5*rate), step = gains.steps[block], a = candidate.coefficients[block/2]
             var pred: Float = 0
             for k in a.indices { pred += a[k]*history[history.count-k-1] }
             seed = seed &* 196314165 &+ 907633515
@@ -103,6 +109,7 @@ struct SILKFrameEncoder: Sendable {
             }
             memory = Array(repeating: [Float](repeating: 0, count: 16), count: 2)
             gainIndex = [10,10]
+            frequencies = [[],[]]
             previousMid.removeAll()
             self.internalRate = rate
         }
@@ -112,6 +119,7 @@ struct SILKFrameEncoder: Sendable {
             activity[1] = SILKVoiceActivity()
             memory[1] = .init(repeating: 0, count: 16)
             gainIndex[1] = 10
+            frequencies[1] = []
             frameSeeds[1] = 0
             let mid = stereo.midMemory
             stereo = SILKStereoAnalysis()
@@ -140,6 +148,7 @@ struct SILKFrameEncoder: Sendable {
         if coded == 2 && previousMidOnly {
             memory[1] = .init(repeating: 0, count: 16)
             gainIndex[1] = 10
+            frequencies[1] = []
         }
         let frames = (0..<coded).map { analysisBuffers[$0].frame(samples[$0], rate: rate) }
         let activityResults = (0..<coded).map { activity[$0].analyze(samples[$0], rate: rate) }
@@ -180,7 +189,8 @@ struct SILKFrameEncoder: Sendable {
                                                bitrate: rates[ch], cbr: cbr, activity: activityLevels[ch],
                                                bandQuality: activityResults[ch].quality)
             let coefficients = Self.prediction(target, previous: frames[ch].history, rate: rate, complexity: complexity,
-                                               activity: activityLevels[ch], firstFrame: firstFrame || (ch == 1 && previousMidOnly), noise: noise)
+                                               activity: activityLevels[ch], firstFrame: firstFrame || (ch == 1 && previousMidOnly),
+                                               previousSpectrum: frequencies[ch], noise: noise)
             let residual = SILKPitchAnalysis.filter(Array(frames[ch].window.dropLast(3*rate)), rate: rate, complexity: complexity).residual
             let offset = SILKPitchAnalysis.unvoicedOffset(residual, rate: rate)
             if ch == 0 { previousMidOffset = offset }
@@ -219,6 +229,7 @@ struct SILKFrameEncoder: Sendable {
             }
             guard let best else { throw OpusError.bufferTooSmall }
             coder = best.0; memory[ch] = best.1; gainIndex[ch] = best.2
+            frequencies[ch] = coefficients.spectrum.frequencies
             frameSeeds[ch] = (frameSeeds[ch]+1)&3
         }
         previousMidOnly = midOnly
