@@ -10,7 +10,37 @@ static void word(uint32_t value) {
     for (int shift=24; shift>=0; shift-=8) assert(putchar((value>>shift)&255)!=EOF);
 }
 
+static void bandwidth_switch(void) {
+    int error;
+    OpusEncoder *encoder = opus_encoder_create(12000, 2, OPUS_APPLICATION_VOIP, &error);
+    assert(encoder && error == OPUS_OK);
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_FORCE_CHANNELS(2)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_MEDIUMBAND)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_BITRATE(16000)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_COMPLEXITY(4)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE)));
+    for (int frame = 0; frame < 220; frame++) {
+        if (frame == 8) {
+            assert(!opus_encoder_ctl(encoder, OPUS_SET_BITRATE(6000)));
+            assert(!opus_encoder_ctl(encoder, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_NARROWBAND)));
+        }
+        opus_int16 pcm[480];
+        for (int i = 0; i < 480; i++) pcm[i] = ((frame*480+i)%123-61)*7;
+        unsigned char packet[1276];
+        opus_uint32 range;
+        int bytes = opus_encode(encoder, pcm, 240, packet, sizeof(packet));
+        assert(bytes > 0 && !opus_encoder_ctl(encoder, OPUS_GET_FINAL_RANGE(&range)));
+        word(bytes); word(range);
+        assert(fwrite(packet,1,bytes,stdout)==(size_t)bytes);
+    }
+    opus_encoder_destroy(encoder);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1],"--bandwidth-switch")) {
+        bandwidth_switch();
+        return ferror(stdout);
+    }
     int varied = argc == 2 && !strcmp(argv[1],"--long-fec");
     int fec = varied || (argc == 2 && !strcmp(argv[1],"--fec"));
     int reduced_dependency = argc == 2 && !strcmp(argv[1],"--reduced-dependency");

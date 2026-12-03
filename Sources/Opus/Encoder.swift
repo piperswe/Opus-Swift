@@ -63,6 +63,7 @@ public struct OpusEncoder: Sendable {
     private var peakSignalEnergy: Float = 0
     private var useSpeechDTX = false
     private var pendingSpeechSwitch = false
+    private var speechCanSwitch = false
     public var inDTX: Bool {
         if useSpeechDTX, previousMode == .silk || previousMode == .hybrid {
             return speech.quietFrames[0] >= 10 && (speech.inputChannels == 1 || speech.previousMidOnly || speech.quietFrames[1] >= 10)
@@ -175,7 +176,7 @@ public struct OpusEncoder: Sendable {
         downmixPending = false
         lastFrameSize = 0; lastCodedHeader = nil; quietDuration = 0; bandwidth = .full
         speech = SILKFrameEncoder()
-        peakSignalEnergy = 0; useSpeechDTX = false; pendingSpeechSwitch = false
+        peakSignalEnergy = 0; useSpeechDTX = false; pendingSpeechSwitch = false; speechCanSwitch = false
         tonality = nil
         stereoWidth = StereoWidth()
         celtFade = CELTInputFade()
@@ -551,7 +552,7 @@ public struct OpusEncoder: Sendable {
                 let prior = ch == 0 || ch < speech.inputChannels || bandwidthChange ? originalRate : 0
                 if ch == 1 && speech.inputChannels == 1 && !bandwidthChange { speech.bandwidthFilters[ch] = SILKBandwidthTransition() }
                 let decision = speech.bandwidthFilters[ch].configure(current: prior,desired: min(desiredSpeechRate,upper),
-                    minimum: hybrid ? 16 : 8,maximum: upper,allowed: allowed,commit: bandwidthChange)
+                    minimum: hybrid ? 16 : 8,maximum: upper,allowed: allowed,commit: speechCanSwitch)
                 if ch == 0 { speechRate = decision.rate }
                 if decision.ready { ready += 1 }
             }
@@ -606,16 +607,19 @@ public struct OpusEncoder: Sendable {
                                           cbr: !variableBitrate && !hybrid && configuration.reservedRate == 0,toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,
                                           reducedDependency: predictionDisabled,activityDecision: activity,dtx: useSpeechDTX)
             let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
-            if ready > 0 && last {
+            // SILK may change rate on the following packet even when this packet
+            // has no room for a redundant CELT frame.
+            speechCanSwitch = ready > 0 && last
+            if speech.suppressPacket { finalRange = 0; return [header] }
+            if speechCanSwitch {
                 extra = control.redundancyBytes(capacity: space,channels: codedChannels)
                 pendingSpeechSwitch = extra > 0
             }
-            if speech.suppressPacket { finalRange = 0; return [header] }
             let celtWidth = hybrid && codedChannels == 2 ? (downmixPending ? 0 : speech.stereo.smoothedWidth) : CELTInputFade.width(equivalentRate: equivalentRate)
             let pcm = celtInput(input, highBandRate: hybrid ? desired-speechBits : nil, width: celtWidth)
             let prefill = hybrid && precedingMode != nil && precedingMode != .hybrid ? prefillSamples(history) : nil
             return try finishSpeechPacket(header: header, coder: coded.1, pcm: pcm, channels: codedChannels,
-                                          lm: lm, end: hybrid ? end : (speechRate == 8 ? 13 : 17), size: space, reservedBytes: configuration.reservedRate/(8*frequency), redundancy: extra, celtFirst: switchingFromCELT || bandwidthChange, bandwidthChange: bandwidthChange, highBandRate: max(0,actualRate-speechBits), prefill: prefill)
+                                          lm: lm, end: hybrid ? end : (speechRate == 8 ? 13 : 17), size: space, reservedBytes: configuration.reservedRate/(8*frequency), redundancy: extra, celtFirst: !speechCanSwitch && (switchingFromCELT || bandwidthChange), bandwidthChange: bandwidthChange, highBandRate: max(0,actualRate-speechBits), prefill: prefill)
         }
         let header = UInt8(128 + 32*bandwidth + 8*lm + (codedChannels-1)*4)
         let pcm = celtInput(input, highBandRate: nil, width: CELTInputFade.width(equivalentRate: equivalentRate))
@@ -658,6 +662,7 @@ public struct OpusEncoder: Sendable {
                 if hybrid { coder.encodeUInt(UInt32(extra-2), total: 256) }
             }
         }
+        if extra == 0 { pendingSpeechSwitch = false }
         let length = sampleRate/200*self.channels
         var redundant = [UInt8](), redundantRange: UInt32 = 0
         if extra > 0 && celtFirst {
@@ -1189,7 +1194,7 @@ extension OpusEncoder {
         }
         #endif
         data += [peakSignalEnergy.bitPattern, useSpeechDTX ? 1 : 0, UInt32(speech.quietFrames[0]), UInt32(speech.quietFrames[1])]
-        data.append(pendingSpeechSwitch ? 1 : 0)
+        data.append(pendingSpeechSwitch ? 1 : (speechCanSwitch ? 2 : 0))
         for filter in speech.bandwidthFilters {
             data += ([filter.position,filter.direction]+filter.memory).map { UInt32(bitPattern: Int32($0)) }
         }
@@ -1310,7 +1315,7 @@ extension OpusEncoder {
         #endif
         peakSignalEnergy = Float(bitPattern: words[cursor]); useSpeechDTX = words[cursor+1] != 0
         speech.quietFrames = [Int(words[cursor+2]), Int(words[cursor+3])]; cursor += 4
-        pendingSpeechSwitch = words[cursor] != 0; cursor += 1
+        pendingSpeechSwitch = words[cursor] == 1; speechCanSwitch = words[cursor] != 0; cursor += 1
         for ch in 0..<2 {
             let v = (0..<4).map { Int(Int32(bitPattern: words[cursor+$0])) }
             speech.bandwidthFilters[ch] = SILKBandwidthTransition(position: v[0],direction: v[1],memory: [v[2],v[3]])

@@ -147,15 +147,13 @@ final class EncoderTests: XCTestCase {
 
     private func compareNarrowbandTransitions(rateSwitch: Bool) throws {
         let fixture = rateSwitch ? "rate-switch" : "silence-transition"
-        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture, withExtension: "bit", subdirectory: "Fixtures"))
-        let bytes = try Data(contentsOf: url)
         var encoder = try OpusEncoder(sampleRate: 8000, channels: 1, bitrate: 64000, application: .audio)
         try encoder.setComplexity(9)
         try encoder.setLSBDepth(8)
         encoder.variableBitrate = true
         encoder.constrainedVariableBitrate = true
-        var seed: UInt32 = 42, cursor = 0
-        for frame in 0..<(rateSwitch ? 96 : 300) {
+        var seed: UInt32 = 42
+        try compareReferencePackets(fixture, count: rateSwitch ? 96 : 300) { frame in
             var samples = 40
             if rateSwitch {
                 let shortFrame = frame % 8 < 4
@@ -167,11 +165,42 @@ final class EncoderTests: XCTestCase {
                 return !rateSwitch && frame % 75 < 25 ? 0 : Int16(truncatingIfNeeded: seed >> 16)
             }
             let packet = try encoder.encode(input, maximumBytes: 1500)
+            return (packet,encoder.finalRange)
+        }
+    }
+
+    func testSILKBandwidthChangeAtSixKilobits() throws {
+        var encoder = try OpusEncoder(sampleRate: 12000, channels: 2, bitrate: 16000, application: .voice)
+        try encoder.setForcedChannels(2)
+        try encoder.setComplexity(4)
+        encoder.signal = .voice
+        encoder.requestedBandwidth = .medium
+        encoder.variableBitrate = true
+        encoder.constrainedVariableBitrate = true
+        try compareReferencePackets("speech-bandwidth-switch", count: 220) { frame in
+            if frame == 8 {
+                try encoder.setBitrate(6000)
+                encoder.requestedBandwidth = .narrow
+            }
+            let pcm = (0..<480).map { Int16(((frame*480+$0)%123-61)*7) }
+            let packet = try encoder.encode(pcm)
+            XCTAssertEqual(PacketHeader(toc: packet[0]).bandwidth, frame < 137 ? .medium : .narrow)
+            return (packet,encoder.finalRange)
+        }
+    }
+
+    private func compareReferencePackets(_ fixture: String, count: Int,
+                                         encode: (Int) throws -> ([UInt8],UInt32)) throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture, withExtension: "bit", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        var cursor = 0
+        for frame in 0..<count {
+            let (packet,finalRange) = try encode(frame)
             guard cursor+8 <= bytes.count else { return XCTFail("Missing record for frame \(frame)") }
             let length = bytes[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
             let range = bytes[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
             cursor += 8
-            guard cursor+length <= bytes.count, packet.elementsEqual(bytes[cursor..<cursor+length]), encoder.finalRange == range else {
+            guard cursor+length <= bytes.count, packet.elementsEqual(bytes[cursor..<cursor+length]), finalRange == range else {
                 return XCTFail("Packet or final range mismatch at frame \(frame)")
             }
             cursor += length
