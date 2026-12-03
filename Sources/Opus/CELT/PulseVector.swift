@@ -75,8 +75,9 @@ func rotatePulseVector(_ vector: inout [Float], inverse: Bool, blocks: Int, puls
     #else
     let gain = Float(size) / Float(size + factor * pulses)
     let angle = 0.5 * (gain * gain)
-    let c = Float(cos(Double(Float.pi / 2 * angle)))
-    let s = Float(cos(Double(Float.pi / 2 * (1 - angle))))
+    let halfPi = Float(3.141592653) * 0.5
+    let c = Float(cos(Double(halfPi * angle)))
+    let s = Float(cos(Double(halfPi * (1 - angle))))
     #endif
     let length = size / blocks
     var stride2 = 0

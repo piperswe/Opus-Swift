@@ -1,17 +1,22 @@
-/* Golden values for the four standard CELT transform sizes in fixed-point libopus. */
+/* Golden values for the four standard CELT transform sizes in scalar libopus. */
 #include "config.h"
 #include "modes.h"
 #include "opus_custom.h"
 #include <stdint.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
 static uint32_t seed = 42;
 static int sample(void) {
     seed = seed * UINT32_C(1664525) + UINT32_C(1013904223);
     return (int)(seed >> 12) - 524288;
 }
-static uint64_t mix(uint64_t h, int32_t x) { return (h ^ (uint32_t)x) * UINT64_C(1099511628211); }
+static uint64_t mix(uint64_t h, celt_sig x) {
+    uint32_t bits;
+    memcpy(&bits,&x,sizeof(bits));
+    return (h ^ bits) * UINT64_C(1099511628211);
+}
 int main(void) {
     int err;
     const OpusCustomMode *mode = opus_custom_mode_create(48000, 960, &err);
@@ -27,7 +32,7 @@ int main(void) {
             for (int i=0; i<n; ++i) { hash=mix(hash,output[i].r); hash=mix(hash,output[i].i); }
             printf("%d %s %016" PRIx64 "\n", n, inverse?"ifft":"fft", hash);
         }
-        int32_t a[1920], b[1920];
+        celt_sig a[1920], b[1920];
         for (int i=0;i<2*n+120;i++) a[i]=sample();
         clt_mdct_forward_c(&mode->mdct,a,b,mode->window,120,shift,1,0);
         uint64_t hash=UINT64_C(14695981039346656037);
@@ -40,6 +45,8 @@ int main(void) {
         for(int i=0;i<2*n+60;i++) hash=mix(hash,b[i]);
         printf("%d imdct %016" PRIx64 "\n",n*4,hash);
     }
+#ifdef CUSTOM_MODES
     opus_custom_mode_destroy((OpusCustomMode *)mode);
+#endif
     return 0;
 }

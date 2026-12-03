@@ -122,6 +122,7 @@ public struct OpusEncoder: Sendable {
     #endif
     public var lookahead: Int { sampleRate/400 + delayCount/channels }
     private var prefilter = CELTPrefilter()
+    private var celtRange: UInt32 = 0
     private var allocationHistory = EncoderAllocation()
     private var consecutiveTransients = 0
     private var delayedIntra: Float = 1
@@ -150,6 +151,7 @@ public struct OpusEncoder: Sendable {
         energyError = .init(repeating: 0,count: energies.count); delayedIntra = 1; allocationHistory = EncoderAllocation()
         emphasis = [0,0]
         prefilter = CELTPrefilter()
+        celtRange = 0
         consecutiveTransients = 0
         vbr = CELTVariableBitrate(); spectralInfo = nil
     }
@@ -650,7 +652,7 @@ public struct OpusEncoder: Sendable {
                 let bytes = vbr.bytes(target: 128,rate: vbrRate,minimum: 2,maximum: capacity,lmDiff: geometry.maxLM-lm,constrained: constrained,silent: true)
                 coder.shrink(to: bytes)
             }
-            finalRange = coder.range; coder.finish()
+            finalRange = coder.range; celtRange = finalRange; coder.finish()
             energies = .init(repeating: -28,count: 2*geometry.bands)
             return coder.buffer
         }
@@ -835,7 +837,9 @@ public struct OpusEncoder: Sendable {
         }
         var encoder = BandEncoder(coder: coder), balance = allocation.balance
         encoder.geometry = geometry; encoder.spread = allocationHistory.spread
-        encoder.stereoSearch = complexity >= 8 && !allocation.dual
+        encoder.stereoSearch = c == 2 && complexity >= 8 && !allocation.dual
+        encoder.seed = celtRange
+        var folding = encoder.stereoSearch ? BandFolding(channels: 1,samples: n,bands: end) : nil
         encoder.disableInversion = phaseInversionDisabled
         for i in bands {
             let tell = encoder.coder.tellFractional
@@ -845,15 +849,23 @@ public struct OpusEncoder: Sendable {
             let extra = i < allocation.coded ? balance/min(3,allocation.coded-i) : 0
             let bits = i < allocation.coded ? max(0,min(16383,encoder.remaining+1,allocation.pulses[i]+extra)) : 0
             let range = edges[i]*m..<edges[i+1]*m
-            let left = encoder.prepare(Array(spectrum[0][range]),blocks: blocks,resolution: resolutions[i])
-            let partitions = encoder.blockCount
-            if c == 1 { encoder.mono(left,bits: bits,lm: lm,blocks: partitions) }
+            encoder.resolution = resolutions[i]
+            let left = Array(spectrum[0][range])
+            if c == 1 { encoder.monoBand(left,bits: bits,lm: lm,blocks: blocks) }
             else {
-                let right = encoder.prepare(Array(spectrum[1][range]),blocks: blocks,resolution: resolutions[i])
+                let right = Array(spectrum[1][range])
                 if allocation.dual && i < allocation.intensity {
-                    encoder.mono(left,bits: bits/2,lm: lm,blocks: partitions)
-                    encoder.mono(right,bits: bits/2,lm: lm,blocks: partitions)
-                } else { encoder.stereo(left,right,bits: bits,lm: lm,blocks: partitions,intensity: i >= allocation.intensity,amplitudes: (amplitudes[i],amplitudes[geometry.bands+i])) }
+                    encoder.monoBand(left,bits: bits/2,lm: lm,blocks: blocks)
+                    encoder.monoBand(right,bits: bits/2,lm: lm,blocks: blocks)
+                } else {
+                    let source = folding?.source(band: i,first: firstBand,edges: edges,m: m,blocks: blocks,
+                                                 spread: encoder.spread,resolution: resolutions[i],dual: false,bits: bits)
+                    let low = source?.index.flatMap { index in folding.map { Array($0.normalized[0][index..<index+range.count]) } }
+                    if let result = encoder.stereo(left,right,bits: bits,lm: lm,blocks: blocks,intensity: i >= allocation.intensity,
+                                                   amplitudes: (amplitudes[i],amplitudes[geometry.bands+i]),low: low,fill: source?.fill[0] ?? 0) {
+                        folding?.write(result.samples,at: range.lowerBound,band: i,channel: 0,mask: result.mask)
+                    }
+                }
             }
             balance += allocation.pulses[i]+tell
         }
@@ -874,7 +886,7 @@ public struct OpusEncoder: Sendable {
         }
         energyError = Array(repeating: 0,count: energies.count)
         for ch in 0..<c { for band in bands { let k = ch*geometry.bands+band; energyError[k] = max(-0.5,min(0.5,error[k])) } }
-        finalRange = coder.range
+        finalRange = coder.range; celtRange = finalRange
         coder.finish()
         guard !coder.failed else { throw OpusError.internalError }
         return coder.buffer
@@ -891,7 +903,7 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 8+2*SILKEncodedFrame.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
+        let analysisWords = 9+2*SILKEncodedFrame.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
         #if DRED
         return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1+1+RedundancyEncoder.storageWords
         #else
@@ -954,6 +966,7 @@ extension OpusEncoder {
             redundancy.archive(&archive); data += archive.output
         }
         #endif
+        data.append(celtRange)
         data += [speech.fecEnabled ? 1 : 0,UInt32(speech.fecBits),speech.switchAllowed ? 1 : 0,UInt32(speech.timeSinceSwitchAllowed)]
         for pending in speech.pendingFEC {
             data += pending?.words ?? [UInt32](repeating: 0,count: SILKEncodedFrame.storageWords)
@@ -1060,6 +1073,7 @@ extension OpusEncoder {
         }
         cursor += 1
         #endif
+        celtRange = words[cursor]; cursor += 1
         speech.fecEnabled = words[cursor] != 0; speech.fecBits = Int(words[cursor+1])
         speech.switchAllowed = words[cursor+2] != 0; speech.timeSinceSwitchAllowed = Int(words[cursor+3]); cursor += 4
         for ch in 0..<2 {
@@ -1095,7 +1109,7 @@ extension OpusEncoder {
     }
 
     mutating func restoreCustom(_ words: UnsafeBufferPointer<UInt32>) {
-        finalRange = words[0]
+        finalRange = words[0]; celtRange = finalRange
         delayedIntra = Float(bitPattern: words[1])
         consecutiveTransients = Int(words[2])
         restoreAllocation(words.baseAddress!+3)

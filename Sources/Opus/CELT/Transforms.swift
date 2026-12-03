@@ -16,8 +16,9 @@ struct CELTFFT {
     let factors: [Int]
     let permutation: [Int]
     private let roots: [ComplexPair]
+    private let forwardScale: Float
 
-    init(size: Int, standardRoots: [ComplexPair]? = nil) throws {
+    init(size: Int, standardRoots: [ComplexPair]? = nil, forwardScale: Float? = nil) throws {
         guard size > 1, size <= 32767 else { throw OpusError.badArgument }
         var n = size
         var stages: [Int] = []
@@ -32,6 +33,7 @@ struct CELTFFT {
         }
         guard n == 1 else { throw OpusError.badArgument }
         self.size = size
+        self.forwardScale = forwardScale ?? 1/Float(size)
         factors = stages.reversed()
         let order = factors
         permutation = (0..<size).map { index in
@@ -51,7 +53,7 @@ struct CELTFFT {
 
     func transform(_ input: [ComplexPair], inverse: Bool = false, scaled: Bool = true) -> [ComplexPair] {
         precondition(input.count == size)
-        let scale = scaled && !inverse ? 1 / Float(size) : 1
+        let scale = scaled && !inverse ? forwardScale : 1
         var output = Array(repeating: ComplexPair.zero, count: size)
         for i in input.indices {
             let z = input[i] * scale
@@ -123,13 +125,23 @@ struct CELTFFT {
 
 struct CELTMDCT {
     let size: Int
-    private let fft: CELTFFT
+    let fft: CELTFFT
     private let rotations: [ComplexPair]
 
-    init(size: Int) throws {
+    init(size: Int, standard: Bool = false) throws {
         guard size.isMultiple(of: 4) else { throw OpusError.badArgument }
-        fft = try CELTFFT(size: size / 4)
         self.size = size
+        if standard {
+            guard let level = [240,480,960,1920].firstIndex(of: size) else { throw OpusError.badArgument }
+            let scale: [Float] = [0.016666667,0.008333333,0.004166667,0.002083333]
+            let step = 1920/size
+            let roots = stride(from: 0,to: 480,by: step).map { TonalityTables.roots[$0] }
+            fft = try CELTFFT(size: size/4,standardRoots: roots,forwardScale: scale[level])
+            let offset = 1920-size, table = CELTModeTables.mdctRotations
+            rotations = (0..<size/4).map { ComplexPair(table[offset+$0],table[offset+size/4+$0]) }
+            return
+        }
+        fft = try CELTFFT(size: size / 4)
         let angle = 2 * Double.pi / Double(size)
         rotations = (0..<size / 4).map { i in
             ComplexPair(Float(cos(angle * (Double(i) + 0.125))),

@@ -54,7 +54,7 @@ struct CELTGeometry: Sendable {
     static let standard = CELTGeometry(rate: 48000,shortSize: 120,maxLM: 3,effective: 21,edges: CELTModeTables.edges,
         logWidths: CELTModeTables.logWidths,allocation: CELTModeTables.allocation,caps: CELTModeTables.caps,
         cacheIndex: CELTModeTables.cacheIndex,cacheBits: CELTModeTables.cacheBits,window: CELTModeTables.window,
-        transforms: [240,480,960,1920].map { try! CELTMDCT(size: $0) },preemphasis: [0.8500061,0,1,1])
+        transforms: [240,480,960,1920].map { try! CELTMDCT(size: $0, standard: true) },preemphasis: [0.8500061,0,1,1])
 }
 
 #if CustomModes

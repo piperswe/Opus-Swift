@@ -64,13 +64,13 @@ struct CELTPrefilter {
             if filter.gain != 0 || previous.gain != 0 {
                 for j in 0..<n {
                     let i = 1024+j
-                    let prediction: Float
-                    if j < start { prediction = previous.apply(to: x,at: i) }
-                    else if j < start+overlap {
-                        let w = geometry.window[j-start], f = w*w
-                        prediction = (1-f)*previous.apply(to: x,at: i)+f*filter.apply(to: x,at: i)
-                    } else { prediction = filter.apply(to: x,at: i) }
-                    time[ch][overlap+j] -= prediction
+                    if j < start {
+                        time[ch][overlap+j] = previous.accumulate(x[i], from: x, at: i, weight: -1)
+                    } else {
+                        let phase = j-start
+                        let fraction = phase < overlap ? geometry.window[phase]*geometry.window[phase] : 1
+                        time[ch][overlap+j] = previous.transition(to: filter, input: x, at: i, fraction: fraction, sign: -1)
+                    }
                 }
             }
             history[ch] = Array(x.suffix(1024))

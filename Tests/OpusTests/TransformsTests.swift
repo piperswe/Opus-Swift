@@ -12,6 +12,32 @@ struct SeededRandom {
 }
 
 final class TransformsTests: XCTestCase {
+    func testStandardTransformsAgainstScalarReference() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "float-transforms",withExtension: "txt",subdirectory: "Fixtures"))
+        let expected = try String(contentsOf: url,encoding: .utf8)
+        var random = SeededRandom(), output = ""
+        func sample() -> Float { Float(Int(random.next() >> 12)-524288) }
+        func record(_ size: Int, _ name: String, _ values: [Float]) {
+            let hash = values.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1.bitPattern)) &* 1099511628211 }
+            output += String(format: "%d %@ %016llx\n",size,name,hash)
+        }
+        for level in 0...3 {
+            let transform = try CELTMDCT(size: 240 << level,standard: true)
+            let n = transform.size/4
+            let input = (0..<n).map { _ in ComplexPair(sample(),sample()) }
+            for inverse in [false,true] {
+                let spectrum = transform.fft.transform(input,inverse: inverse)
+                record(n,inverse ? "ifft" : "fft",spectrum.flatMap { [$0.x,$0.y] })
+            }
+            let time = (0..<2*n+120).map { _ in sample() }
+            let window = CELTGeometry.standard.window
+            record(n*4,"mdct",transform.forward(time,window: window))
+            let bins = (0..<2*n).map { _ in sample() }, tail = (0..<60).map { _ in sample() }
+            record(n*4,"imdct",transform.backward(bins,window: window,previous: tail))
+        }
+        XCTAssertEqual(output,expected)
+    }
+
     func testDFT() throws {
         var rng = SeededRandom()
         for n in [32, 128, 256, 36, 50, 60, 120, 240, 480] {

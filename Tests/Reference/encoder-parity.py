@@ -41,16 +41,19 @@ def compare(expected, actual, settings, start, failures):
 failures = []
 with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
-    for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
-        outputs = []
-        options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20"]
-        for i, executable in enumerate([args.reference, args.swift]):
-            output = directory / f"{i}.bit"
-            result = subprocess.run([executable, *options, args.pcm, output], capture_output=True)
-            if result.returncode:
-                raise SystemExit(f"Encoder failed with {options}: {result.stderr.decode()}")
-            outputs.append(list(records(output)))
-        compare(*outputs, f"{application}, 48 kHz stereo, {rate} bit/s, 20 ms CBR", 0, failures)
+    lookahead = directory / "lookahead.pcm"
+    lookahead.write_bytes(args.pcm.read_bytes() * 4)
+    for pcm, extra in [(args.pcm, []), (lookahead, ["-delayed-decision"])]:
+        for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
+            outputs = []
+            options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20", *extra]
+            for i, executable in enumerate([args.reference, args.swift]):
+                output = directory / f"{i}.bit"
+                result = subprocess.run([executable, *options, pcm, output], capture_output=True)
+                if result.returncode:
+                    raise SystemExit(f"Encoder failed with {options}: {result.stderr.decode()}")
+                outputs.append(list(records(output)))
+            compare(*outputs, " ".join(options), 0, failures)
 if args.transitions:
     expected, actual = (list(records(file)) for file in args.transitions)
     for index, (mode, bitrate) in enumerate([("SILK", 20000), ("hybrid", 32000), ("CELT", 96000), ("SILK", 24000)]):

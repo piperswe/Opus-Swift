@@ -11,13 +11,15 @@ struct BandEncoder {
     var avoidSplitNoise = false
     var stereoSearch = false
     private var rounding = 0
-    private var reconstruct = false
+    var resolution = 0
+    var seed: UInt32 = 0
+    private var symbols: BandSymbols?
 
     init(coder: RangeEncoder) { self.coder = coder }
 
-    private(set) var blockCount = 1
+    private var blockCount = 1
 
-    mutating func prepare(_ input: [Float], blocks: Int, resolution: Int) -> [Float] {
+    private mutating func prepare(_ input: [Float], blocks: Int, resolution: Int) -> [Float] {
         blockCount = blocks
         guard input.count > 1 else { return input }
         var data = input
@@ -39,10 +41,9 @@ struct BandEncoder {
         return result
     }
 
-    private func normalized(_ values: [Float]) -> [Float] {
-        let norm = (values.reduce(Float(1e-15)) { $0+$1*$1 }).squareRoot()
-        let inverse = 1/norm
-        return values.map { $0*inverse }
+    mutating func monoBand(_ input: [Float], bits: Int, lm: Int, blocks: Int) {
+        let data = prepare(input,blocks: blocks,resolution: resolution)
+        mono(data,bits: bits,lm: lm,blocks: blockCount)
     }
 
     private func search(_ input: [Float], pulses: Int) -> [Int] {
@@ -122,6 +123,7 @@ struct BandEncoder {
             q = q*16384/levels
         } else if stereo && budget > 16 && remaining > 16 { coder.encodeBit(false,logProbability: 2) }
         let cost = coder.tellFractional-start
+        symbols?.angles.append((q,false,cost))
         budget -= cost; remaining -= cost
         if q == 0 { return (q,-16384) }
         if q == 16384 { return (q,16384) }
@@ -129,18 +131,20 @@ struct BandEncoder {
         return (q,(16384 + ((n-1) << 7)*tangent) >> 15)
     }
 
-    @discardableResult
-    mutating func mono(_ input: [Float], bits: Int, lm: Int, blocks: Int = 1) -> [Float] {
+    private mutating func mono(_ input: [Float], bits: Int, lm: Int, blocks: Int) {
         if input.count == 1 {
             let negative = remaining >= 8 && input[0] < 0
-            if remaining >= 8 { coder.encodeBits(negative ? 1 : 0,count: 1); remaining -= 8 }
-            return reconstruct ? [negative ? -1 : 1] : []
+            if remaining >= 8 {
+                coder.encodeBits(negative ? 1 : 0,count: 1); remaining -= 8
+                symbols?.signs.append(negative ? 1 : 0)
+            }
+            return
         }
         let cache = geometry.cacheBits, base = geometry.cacheIndex[(lm+1)*geometry.bands+band]
         let maxIndex = cache[base]
         if lm != -1 && input.count > 2 && bits > cache[base+maxIndex]+12 {
-            let pair = encodeSplit(Array(input.prefix(input.count/2)),Array(input.suffix(input.count/2)),bits: bits,lm: lm-1,stereo: false,blocks: blocks)
-            return pair.0+pair.1
+            encodeSplit(Array(input.prefix(input.count/2)),Array(input.suffix(input.count/2)),bits: bits,lm: lm-1,stereo: false,blocks: blocks)
+            return
         }
         func cost(_ i: Int) -> Int { i == 0 ? 0 : cache[base+i]+1 }
         var lo = 0, hi = maxIndex
@@ -150,26 +154,22 @@ struct BandEncoder {
         }
         var q = bits-cost(lo) <= cost(hi)-bits ? lo : hi
         while q > 0 && cost(q) > remaining { q -= 1 }
-        guard q > 0 else { return reconstruct ? Array(repeating: 0,count: input.count) : [] }
+        guard q > 0 else { return }
         remaining -= cost(q)
         let k = q < 8 ? q : (8+(q & 7)) << ((q >> 3)-1)
         var x = input
         rotatePulseVector(&x,inverse: false,blocks: blocks,pulses: k,spread: spread)
         let book = PulseCodebook(dimensions: x.count,pulses: k)
         let pulses = search(x,pulses: k)
-        coder.encodeUInt(book.index(of: pulses),total: book.count)
-        guard reconstruct else { return [] }
-        var reconstructed = normalized(pulses.map(Float.init))
-        rotatePulseVector(&reconstructed,inverse: true,blocks: blocks,pulses: k,spread: spread)
-        return reconstructed
+        let rank = book.index(of: pulses)
+        coder.encodeUInt(rank,total: book.count)
+        symbols?.ranks.append(rank)
     }
 
-    private mutating func encodeSplit(_ left: [Float], _ right: [Float], bits: Int, lm: Int, stereo: Bool, blocks: Int, intensityMix: [Float]? = nil, stereoAngle: Int? = nil) -> ([Float],[Float]) {
+    private mutating func encodeSplit(_ left: [Float], _ right: [Float], bits: Int, lm: Int, stereo: Bool, blocks: Int, intensityMix: [Float]? = nil, stereoAngle: Int? = nil) {
         var budget = bits
         let split = angle(left,right,budget: &budget,lm: lm,stereo: stereo,blocks: blocks,stereoAngle: stereoAngle)
         let midInput = stereo && split.angle == 0 ? intensityMix ?? left : left
-        let midGain: Float = split.angle == 0 ? 1 : (split.angle == 16384 ? 0 : Float(CELTMath.cosineQ15(split.angle))/32768)
-        let sideGain: Float = split.angle == 0 ? 0 : (split.angle == 16384 ? 1 : Float(CELTMath.cosineQ15(16384-split.angle))/32768)
         if stereo && left.count == 2 {
             let swap = split.angle > 8192
             var negative = false
@@ -177,11 +177,10 @@ struct BandEncoder {
                 let cross = left[0]*right[1]-left[1]*right[0]
                 negative = swap ? cross > 0 : cross < 0
                 coder.encodeBits(negative ? 1 : 0,count: 1); budget -= 8; remaining -= 8
+                symbols?.signs.append(negative ? 1 : 0)
             }
-            let main = mono(swap ? right : midInput,bits: budget,lm: lm,blocks: blocks)
-            guard reconstruct else { return ([],[]) }
-            let sign: Float = negative ? -1 : 1, other = [-sign*main[1],sign*main[0]]
-            return ((swap ? other : main).map { midGain*$0 },(swap ? main : other).map { sideGain*$0 })
+            monoBand(swap ? right : midInput,bits: budget,lm: lm,blocks: blocks)
+            return
         }
         var delta = split.delta
         if !stereo && blocks > 1 && split.angle & 16383 != 0 {
@@ -191,62 +190,74 @@ struct BandEncoder {
         let sub = stereo ? blocks : (blocks+1)/2
         var a = max(0,min(budget,(budget-delta)/2)), b = budget-a
         let before = remaining
-        var mid: [Float], side: [Float]
-        if a >= b {
-            mid = mono(midInput,bits: a,lm: lm,blocks: sub)
-            if split.angle != 0 { b += max(0,a-before+remaining-24) }
-            side = mono(right,bits: b,lm: lm,blocks: sub)
-        } else {
-            side = mono(right,bits: b,lm: lm,blocks: sub)
-            if split.angle != 16384 { a += max(0,b-before+remaining-24) }
-            mid = mono(midInput,bits: a,lm: lm,blocks: sub)
+        func part(_ samples: [Float], bits: Int) {
+            if stereo { monoBand(samples,bits: bits,lm: lm,blocks: sub) }
+            else { mono(samples,bits: bits,lm: lm,blocks: sub) }
         }
-        guard reconstruct else { return ([],[]) }
-        return (mid.map { midGain*$0 },side.map { sideGain*$0 })
+        if a >= b {
+            part(midInput,bits: a)
+            if split.angle != 0 { b += max(0,a-before+remaining-24) }
+            part(right,bits: b)
+        } else {
+            part(right,bits: b)
+            if split.angle != 16384 { a += max(0,b-before+remaining-24) }
+            part(midInput,bits: a)
+        }
     }
 
-    mutating func stereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int, intensity: Bool, amplitudes: (Float,Float)) {
-        if left.count == 1 { mono(left,bits: bits,lm: lm); mono(right,bits: bits,lm: lm); return }
+    private mutating func encodeStereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int,
+                                       intensity: Bool, amplitudes: (Float,Float)) {
+        if left.count == 1 { mono(left,bits: bits,lm: lm,blocks: blocks); mono(right,bits: bits,lm: lm,blocks: blocks); return }
         let raw = measureAngle(zip(left,right).map(+),zip(left,right).map(-))
         let norm = 1e-15 + (1e-15+amplitudes.0*amplitudes.0+amplitudes.1*amplitudes.1).squareRoot()
         let weight = (amplitudes.0/norm,amplitudes.1/norm)
         if intensity || angleLevels(count: left.count,budget: bits,lm: lm,stereo: true) == 1 {
             var budget = bits
             let invert = !disableInversion && raw > 8192
-            if budget > 16 && remaining > 16 {
-                let start = coder.tellFractional
-                coder.encodeBit(invert,logProbability: 2)
-                let cost = coder.tellFractional-start
-                budget -= cost; remaining -= cost
-            }
+            let signalled = budget > 16 && remaining > 16
+            let start = coder.tellFractional
+            if signalled { coder.encodeBit(invert,logProbability: 2) }
+            let cost = coder.tellFractional-start
+            budget -= cost; remaining -= cost
+            symbols?.angles.append((0,signalled && invert,cost))
             let mix = zip(left,right).map { weight.0*$0.0 + (invert ? -weight.1 : weight.1)*$0.1 }
-            mono(mix,bits: budget,lm: lm,blocks: blocks)
+            monoBand(mix,bits: budget,lm: lm,blocks: blocks)
         } else {
             let mid = zip(left,right).map { 0.70710678*$0.0+0.70710678*$0.1 }
             let side = zip(right,left).map { 0.70710678*$0.0-0.70710678*$0.1 }
             let mixed = zip(left,right).map { weight.0*$0.0+weight.1*$0.1 }
-            if !stereoSearch {
-                _ = encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed,stereoAngle: raw)
-                return
-            }
-            let floor = min(amplitudes.0,amplitudes.1)/3
-            func trial(_ direction: Int) -> (BandEncoder,Float) {
-                var candidate = self
-                candidate.rounding = direction; candidate.reconstruct = true
-                let pair = candidate.encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed,stereoAngle: raw)
-                var l = zip(pair.0,pair.1).map(-), r = zip(pair.0,pair.1).map(+)
-                if left.count != 2 {
-                    let el = l.reduce(Float.zero) { $0+$1*$1 }, er = r.reduce(Float.zero) { $0+$1*$1 }
-                    if min(el,er) < 6e-4 { l = normalized(pair.0); r = l }
-                    else { l = l.map { $0/el.squareRoot() }; r = r.map { $0/er.squareRoot() } }
-                }
-                let a = zip(left,l).reduce(Float.zero) { $0+$1.0*$1.1 }
-                let b = zip(right,r).reduce(Float.zero) { $0+$1.0*$1.1 }
-                candidate.rounding = 0; candidate.reconstruct = false
-                return (candidate,(amplitudes.0+floor)*a+(amplitudes.1+floor)*b)
-            }
-            let down = trial(-1), up = trial(1)
-            self = down.1 >= up.1 ? down.0 : up.0
+            encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed,stereoAngle: raw)
         }
+    }
+
+    mutating func stereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int,
+                         intensity: Bool, amplitudes: (Float,Float), low: [Float]?, fill: Int) -> DecodedBand? {
+        guard stereoSearch else {
+            encodeStereo(left,right,bits: bits,lm: lm,blocks: blocks,intensity: intensity,amplitudes: amplitudes)
+            return nil
+        }
+        let floor = min(amplitudes.0,amplitudes.1)/3
+        func trial(_ direction: Int) -> (encoder: BandEncoder, cost: Float, fold: DecodedBand) {
+            var candidate = self
+            candidate.rounding = direction
+            candidate.symbols = BandSymbols()
+            candidate.encodeStereo(left,right,bits: bits,lm: lm,blocks: blocks,intensity: intensity,amplitudes: amplitudes)
+            var receiver = BandDecoder(coder: RangeDecoder([]),seed: seed,remaining: remaining,spread: spread,
+                                       intensity: intensity ? band : geometry.bands,disableInversion: disableInversion)
+            receiver.geometry = geometry; receiver.band = band; receiver.resolution = resolution
+            receiver.recorded = candidate.symbols
+            let (l,r,fold) = receiver.stereo(n: left.count,bits: bits,blocks: blocks,low: low,lm: lm,fill: fill)
+            let a = zip(left,l.samples).reduce(Float.zero) { $0+$1.0*$1.1 }
+            let b = zip(right,r.samples).reduce(Float.zero) { $0+$1.0*$1.1 }
+            candidate.seed = receiver.seed; candidate.symbols = nil; candidate.rounding = 0
+            return (candidate,(amplitudes.0+floor)*a+(amplitudes.1+floor)*b,DecodedBand(samples: fold,mask: l.mask|r.mask))
+        }
+        var best = trial(intensity ? 0 : -1)
+        if !intensity && left.count > 1 && angleLevels(count: left.count,budget: bits,lm: lm,stereo: true) > 1 {
+            let alternative = trial(1)
+            if alternative.cost > best.cost { best = alternative }
+        }
+        self = best.encoder
+        return best.fold
     }
 }

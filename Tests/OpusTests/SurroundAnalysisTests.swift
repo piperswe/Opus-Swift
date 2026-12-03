@@ -34,21 +34,23 @@ final class SurroundAnalysisTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "surround-packets",withExtension: "txt",subdirectory: "Fixtures"))
         let expected = try String(contentsOf: url,encoding: .utf8)
         var result = ""
-        for channels in [6,8] {
+        for channels in 3...8 {
             for vbr in [0,1] {
-                let layout = try OpusChannelLayout(channels: channels,mappingFamily: 1)
-                var encoder = try MultistreamEncoder(sampleRate: 48000,layout: layout,bitrate: 64000*channels)
-                encoder.variableBitrate = vbr != 0
-                encoder.constrainedVariableBitrate = true
-                var seed: UInt32 = 42
-                for frame in 0..<10 {
-                    let pcm = (0..<960*channels).map { i -> Int16 in
-                        seed = seed &* 1664525 &+ 1013904223
-                        return Int16(truncatingIfNeeded: seed >> 16)/Int16(1+i%channels)
+                for frames in [120,240,480,960] {
+                    let layout = try OpusChannelLayout(channels: channels,mappingFamily: 1)
+                    var encoder = try MultistreamEncoder(sampleRate: 48000,layout: layout,bitrate: 64000*channels)
+                    encoder.variableBitrate = vbr != 0
+                    encoder.constrainedVariableBitrate = true
+                    var seed: UInt32 = 42
+                    for frame in 0..<10 {
+                        let pcm = (0..<frames*channels).map { i -> Int16 in
+                            seed = seed &* 1664525 &+ 1013904223
+                            return Int16(truncatingIfNeeded: seed >> 16)/Int16(1+i%channels)
+                        }
+                        let packet = try encoder.encode(pcm,maximumBytes: 8192)
+                        let hash = packet.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
+                        result += "\(channels) \(vbr) \(frames) \(frame) \(packet.count) \(hash) \(encoder.finalRange)\n"
                     }
-                    let packet = try encoder.encode(pcm,maximumBytes: 8192)
-                    let hash = packet.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
-                    result += "\(channels) \(vbr) \(frame) \(packet.count) \(hash) \(encoder.finalRange)\n"
                 }
             }
         }

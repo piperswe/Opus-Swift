@@ -1,17 +1,29 @@
 // Derived from celt/celt_decoder.c, celt/bands.c, celt/quant_bands.c and celt/celt.c. See LICENSE.
 import Foundation
 
-struct CombFilter {
+struct CombFilter: Equatable {
     let period: Int
     let gain: Float
     let tap: Int
     static let off = CombFilter(period: 0, gain: 0, tap: 0)
     static let taps: [[Float]] = [[0.306640625,0.2170410156,0.1296386719],
                                    [0.4638671875,0.2680664062,0], [0.7998046875,0.1000976562,0]]
-    func apply(to buffer: [Float], at i: Int) -> Float {
-        guard gain != 0 else { return 0 }
-        let j = i - max(15, period), t = Self.taps[tap]
-        return gain*t[0]*buffer[j] + gain*t[1]*(buffer[j-1]+buffer[j+1]) + gain*t[2]*(buffer[j-2]+buffer[j+2])
+    func accumulate(_ sample: Float, from buffer: [Float], at i: Int, weight: Float) -> Float {
+        guard gain != 0, weight != 0 else { return sample }
+        let j = i - max(15, period), taps = Self.taps[tap]
+        let center = weight * (gain * taps[0])
+        let inner = weight * (gain * taps[1])
+        let outer = weight * (gain * taps[2])
+        return sample + center * buffer[j] + inner * (buffer[j+1] + buffer[j-1])
+            + outer * (buffer[j+2] + buffer[j-2])
+    }
+
+    func transition(to next: Self, input: [Float], at i: Int, fraction: Float, sign: Float) -> Float {
+        if self == next || fraction == 1 {
+            return next.accumulate(input[i], from: input, at: i, weight: sign)
+        }
+        let initial = accumulate(input[i], from: input, at: i, weight: sign * (1 - fraction))
+        return next.accumulate(initial, from: input, at: i, weight: sign * fraction)
     }
 }
 
@@ -165,9 +177,8 @@ struct CELTFrameDecoder {
         decoder.geometry = geometry
         let blocks = transient ? m : 1
         var spectrum = Array(repeating: [Float](repeating: 0, count: n), count: c)
-        var norm = spectrum, masks = [[Int]](repeating: Array(repeating: 0, count: end), count: c)
+        var folding = BandFolding(channels: c,samples: n,bands: end)
         var balance = allocation.balance, dual = allocation.dual
-        var offset = 0, update = true
         for i in bands {
             let start = edges[i]*m, stop = edges[i+1]*m, width = stop-start
             let tell = decoder.coder.tellFractional
@@ -176,53 +187,30 @@ struct CELTFrameDecoder {
             decoder.remaining = budget * 8 - anti - tell - 1
             let extra = i < allocation.coded ? balance / min(3, allocation.coded-i) : 0
             let b = i < allocation.coded ? max(0,min(16383,decoder.remaining+1,allocation.pulses[i]+extra)) : 0
-            if (start-width >= edges[firstBand]*m || i == firstBand+1) && (update || offset == 0) { offset = i }
-            if firstBand > 0 && i == firstBand+1 {
-                let firstWidth = (edges[i]-edges[firstBand])*m
-                for ch in 0..<(dual ? 2 : 1) {
-                    for j in 0..<(width-firstWidth) { norm[ch][start+j] = norm[ch][start+firstWidth-width+j] }
-                }
-            }
-            var fill = [Int](repeating: (1 << blocks) - 1, count: c)
-            var low: Int?
-            if offset > 0 && (spread != 3 || blocks > 1 || tf[i] < 0) {
-                let k = max(edges[firstBand]*m, m * edges[offset] - width)
-                low = k
-                for ch in 0..<c {
-                    fill[ch] = 0
-                    for j in firstBand..<i where edges[j]*m < k+width && edges[j+1]*m > k { fill[ch] |= masks[ch][j] }
-                }
-            }
+            let (low,fill) = folding.source(band: i,first: firstBand,edges: edges,m: m,blocks: blocks,
+                                            spread: decoder.spread,resolution: tf[i],dual: dual,bits: b)
             if dual && i == allocation.intensity {
                 dual = false
-                for j in 0..<start { norm[0][j] = 0.5 * (norm[0][j] + norm[1][j]) }
+                for j in 0..<start { folding.normalized[0][j] = 0.5 * (folding.normalized[0][j] + folding.normalized[1][j]) }
             }
-            #if FixedPoint
-            let root = CELTFixedMath.squareRoot(width << 22)
-            func fold(_ v: Float) -> Float { Float(CELTFixedMath.q15(root,Int((v*16384).rounded())))/1024 }
-            #else
-            let scale = Float(width).squareRoot()
-            func fold(_ v: Float) -> Float { v*scale }
-            #endif
             if c == 2 && !dual {
                 let result = decoder.stereo(n: width, bits: b, blocks: blocks,
-                                            low: low.map { Array(norm[0][$0..<$0+width]) }, lm: lm, fill: fill[0] | fill[1])
+                                            low: low.map { Array(folding.normalized[0][$0..<$0+width]) }, lm: lm, fill: fill[0] | fill[1])
                 spectrum[0].replaceSubrange(start..<stop, with: result.0.samples)
                 spectrum[1].replaceSubrange(start..<stop, with: result.1.samples)
-                masks[0][i] = result.0.mask; masks[1][i] = result.1.mask
-                norm[0].replaceSubrange(start..<stop, with: result.2.map(fold))
+                folding.write(result.2,at: start,band: i,channel: 0,mask: result.0.mask)
+                folding.setMask(result.1.mask,channel: 1,band: i)
             } else {
                 for ch in 0..<c {
                     let result = decoder.mono(n: width, bits: dual ? b/2 : b, blocks: blocks,
-                                              low: low.map { Array(norm[ch][$0..<$0+width]) }, lm: lm, fill: fill[ch])
+                                              low: low.map { Array(folding.normalized[ch][$0..<$0+width]) }, lm: lm, fill: fill[ch])
                     spectrum[ch].replaceSubrange(start..<stop, with: result.samples)
-                    norm[ch].replaceSubrange(start..<stop, with: result.samples.map(fold))
-                    masks[ch][i] = result.mask
+                    folding.write(result.samples,at: start,band: i,channel: ch,mask: result.mask)
                 }
             }
             balance += allocation.pulses[i] + tell
-            update = b > width * 8
         }
+        let masks = folding.collapseMasks
         coder = decoder.coder
         let repair = anti > 0 && coder.decodeBits(count: 1) != 0
         var left = budget - coder.tell
@@ -291,7 +279,7 @@ struct CELTFrameDecoder {
                 let a = i < geometry.shortSize ? oldFilter : filter, b = i < geometry.shortSize ? filter : nextFilter
                 let j = 2048+i, phase = i < geometry.shortSize ? i : i-geometry.shortSize
                 let weight = phase < geometry.window.count ? geometry.window[phase] * geometry.window[phase] : 1
-                signal[j] += (1-weight)*a.apply(to: signal, at: j) + weight*b.apply(to: signal, at: j)
+                signal[j] = a.transition(to: b, input: signal, at: j, fraction: weight, sign: 1)
                 let sample = signal[j] + 1e-30 + emphasis[ch]
                 emphasis[ch] = geometry.preemphasis[0]*sample-geometry.preemphasis[1]*signal[j]
                 if i.isMultiple(of: downsample) { pcm[(i/downsample)*channels+ch] = geometry.preemphasis[3]*sample / 32768 }
@@ -381,7 +369,7 @@ extension CELTFrameDecoder {
                 signal = CELTPitch.extrapolate(history[ch],period: lastPitch,count: n+window.count,filter: plcFilter[ch],first: lossDuration == 0)
                 let extended = history[ch] + signal
                 let base = history[ch].count+n
-                let tail = (0..<window.count).map { signal[n+$0] - filter.apply(to: extended,at: base+$0) }
+                let tail = (0..<window.count).map { filter.accumulate(signal[n+$0], from: extended, at: base+$0, weight: -1) }
                 for i in 0..<window.count/2 { overlap[ch][i] = window[i]*tail[window.count-1-i]+window[window.count-1-i]*tail[i] }
             }
             history[ch] = Array((history[ch]+signal.prefix(n)).suffix(2048))

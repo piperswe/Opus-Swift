@@ -16,6 +16,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 "${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/corpus.c "$ref/.libs/libopus.a" -lm -o "$tmp/corpus"
 "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/include" -I"$ref/silk" -I"$ref/celt" Tests/Reference/resampler.c "$ref/.libs/libopus.a" -lm -o "$tmp/resampler"
+"${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/include" -I"$ref/celt" Tests/Reference/fixed-transforms.c "$ref/.libs/libopus.a" -lm -o "$tmp/transforms"
+"$tmp/transforms" > "$tmp/transforms.txt"
+cmp Tests/OpusTests/Fixtures/float-transforms.txt "$tmp/transforms.txt"
 "$tmp/resampler" > "$tmp/resampler.txt"
 cmp Tests/OpusTests/Fixtures/encoder-resampler.txt "$tmp/resampler.txt"
 "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/include" -I"$ref/silk" -I"$ref/celt" Tests/Reference/voice-activity.c "$ref/.libs/libopus.a" -lm -o "$tmp/voice-activity"
@@ -91,10 +94,6 @@ cmp Tests/OpusTests/Fixtures/lowdelay-cbr.bit "$tmp/lowdelay-cbr.bit"
 cmp Tests/OpusTests/Fixtures/audio-cbr.bit "$tmp/audio-cbr.bit"
 "$ref/opus_demo" -e voip 48000 2 20000 -cbr "$tmp/corpus.pcm" "$tmp/voip-cbr.bit"
 cmp Tests/OpusTests/Fixtures/voip-cbr.bit "$tmp/voip-cbr.bit"
-cat "$tmp/corpus.pcm" "$tmp/corpus.pcm" "$tmp/corpus.pcm" "$tmp/corpus.pcm" > "$tmp/lookahead.pcm"
-"$ref/opus_demo" -e restricted-lowdelay 48000 2 96000 -cbr -delayed-decision "$tmp/lookahead.pcm" "$tmp/expected-lookahead.bit"
-"$swiftbin/opus_demo" -e restricted-lowdelay 48000 2 96000 -cbr -delayed-decision "$tmp/lookahead.pcm" "$tmp/swift-lookahead.bit"
-cmp "$tmp/expected-lookahead.bit" "$tmp/swift-lookahead.bit"
 "${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/packet-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference"
 "${CC:-clang}" -ffp-contract=off -INative/Sources/OpusC/include Tests/Reference/packet-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/port"
 "$tmp/reference" < "$tmp/corpus.bit" > "$tmp/expected"
@@ -137,6 +136,7 @@ for setting in 'voip 20000' 'voip 32000' 'audio 96000'; do
     "$ref/opus_compare" -s "$tmp/reference.pcm" "$tmp/swift.pcm"
 done
 Tests/Reference/cross-decode.sh "$ref" "$swiftbin" "$native" "$tmp"
+python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$swiftbin/opus_demo" "$tmp/corpus.pcm" --transitions "$tmp/c-modes.bit" "$tmp/swift-modes.bit"
 python3 Tests/Reference/compare-tools.py "$ref" "$swiftbin" "$tmp/corpus.bit"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
     "${CC:-clang}" -O2 -I"$ref/include" "$ref/tests/test_opus_decode.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-decoder"

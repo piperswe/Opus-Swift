@@ -6,6 +6,15 @@ struct DecodedBand {
     var mask: Int
 }
 
+// Stereo angle trials use these coded symbols to synthesize exactly the same
+// band as a receiver without finalizing or reparsing the packet.
+struct BandSymbols {
+    var angles: [(angle: Int, inverted: Bool, cost: Int)] = []
+    var signs: [UInt32] = []
+    var ranks: [UInt32] = []
+    var angleIndex = 0, signIndex = 0, rankIndex = 0
+}
+
 struct BandDecoder {
     var coder: RangeDecoder
     var seed: UInt32
@@ -16,6 +25,7 @@ struct BandDecoder {
     var geometry = CELTGeometry.standard
     var band = 0
     var resolution = 0
+    var recorded: BandSymbols?
 
     private struct Split {
         var angle: Int
@@ -27,43 +37,49 @@ struct BandDecoder {
 
     private mutating func theta(n: Int, budget: inout Int, blocks: Int, originalBlocks: Int,
                                 lm: Int, stereo: Bool, fill: inout Int) -> Split {
-        let cap = geometry.logWidths[band] + lm * 8
-        let offset = (cap >> 1) - (stereo && n == 2 ? 16 : 4)
-        let dof = 2 * n - 1 - (stereo && n == 2 ? 1 : 0)
-        let qb = min(64, budget - cap - 32, (budget + dof * offset) / dof)
-        let powers = [16384,17866,19483,21247,23170,25267,27554,30048]
-        let qn = qb < 4 || (stereo && band >= intensity) ? 1 :
-            ((powers[qb & 7] >> (14 - (qb >> 3))) + 1) & ~1
-        let before = coder.tellFractional
         var angle = 0, inverted = false
-        if qn > 1 {
-            if stereo && n > 2 {
-                let half = qn / 2, boundary = (half + 1) * 3
-                let total = UInt32(boundary + half)
-                let freq = Int(coder.decode(total: total))
-                angle = freq < boundary ? freq / 3 : half + 1 + freq - boundary
-                let low = angle <= half ? 3 * angle : angle - 1 - half + boundary
-                coder.update(UInt32(low), UInt32(low + (angle <= half ? 3 : 1)), total: total)
-            } else if originalBlocks > 1 || stereo {
-                angle = Int(coder.decodeUInt(total: UInt32(qn + 1)))
-            } else {
-                let half = qn / 2, total = (half + 1) * (half + 1)
-                let freq = Int(coder.decode(total: UInt32(total)))
-                let low: Int, width: Int
-                if freq < half * (half + 1) / 2 {
-                    angle = (Int(sqrt(Double(8 * freq + 1))) - 1) / 2
-                    width = angle + 1; low = angle * width / 2
+        let cost: Int
+        if recorded != nil {
+            (angle,inverted,cost) = recorded!.angles[recorded!.angleIndex]
+            recorded!.angleIndex += 1
+        } else {
+            let cap = geometry.logWidths[band] + lm * 8
+            let offset = (cap >> 1) - (stereo && n == 2 ? 16 : 4)
+            let dof = 2 * n - 1 - (stereo && n == 2 ? 1 : 0)
+            let qb = min(64, budget - cap - 32, (budget + dof * offset) / dof)
+            let powers = [16384,17866,19483,21247,23170,25267,27554,30048]
+            let qn = qb < 4 || (stereo && band >= intensity) ? 1 :
+                ((powers[qb & 7] >> (14 - (qb >> 3))) + 1) & ~1
+            let before = coder.tellFractional
+            if qn > 1 {
+                if stereo && n > 2 {
+                    let half = qn / 2, boundary = (half + 1) * 3
+                    let total = UInt32(boundary + half)
+                    let freq = Int(coder.decode(total: total))
+                    angle = freq < boundary ? freq / 3 : half + 1 + freq - boundary
+                    let low = angle <= half ? 3 * angle : angle - 1 - half + boundary
+                    coder.update(UInt32(low), UInt32(low + (angle <= half ? 3 : 1)), total: total)
+                } else if originalBlocks > 1 || stereo {
+                    angle = Int(coder.decodeUInt(total: UInt32(qn + 1)))
                 } else {
-                    angle = (2 * (qn + 1) - Int(sqrt(Double(8 * (total - freq - 1) + 1)))) / 2
-                    width = qn + 1 - angle; low = total - width * (width + 1) / 2
+                    let half = qn / 2, total = (half + 1) * (half + 1)
+                    let freq = Int(coder.decode(total: UInt32(total)))
+                    let low: Int, width: Int
+                    if freq < half * (half + 1) / 2 {
+                        angle = (Int(sqrt(Double(8 * freq + 1))) - 1) / 2
+                        width = angle + 1; low = angle * width / 2
+                    } else {
+                        angle = (2 * (qn + 1) - Int(sqrt(Double(8 * (total - freq - 1) + 1)))) / 2
+                        width = qn + 1 - angle; low = total - width * (width + 1) / 2
+                    }
+                    coder.update(UInt32(low), UInt32(low + width), total: UInt32(total))
                 }
-                coder.update(UInt32(low), UInt32(low + width), total: UInt32(total))
+                angle = angle * 16384 / qn
+            } else if stereo && budget > 16 && remaining > 16 {
+                inverted = coder.decodeBit(logProbability: 2) && !disableInversion
             }
-            angle = angle * 16384 / qn
-        } else if stereo && budget > 16 && remaining > 16 {
-            inverted = coder.decodeBit(logProbability: 2) && !disableInversion
+            cost = coder.tellFractional - before
         }
-        let cost = coder.tellFractional - before
         budget -= cost
         remaining -= cost
         var mid = 32767, side = 0, delta = -16384
@@ -130,11 +146,16 @@ struct BandDecoder {
         if q > 0 {
             let pulses = q < 8 ? q : (8 + (q & 7)) << ((q >> 3) - 1)
             let book = PulseCodebook(dimensions: n, pulses: pulses)
-            let vector = book.vector(at: coder.decodeUInt(total: book.count))
+            let rank: UInt32
+            if recorded != nil {
+                rank = recorded!.ranks[recorded!.rankIndex]
+                recorded!.rankIndex += 1
+            } else { rank = coder.decodeUInt(total: book.count) }
+            let vector = book.vector(at: rank)
             #if FixedPoint
             samples = CELTFixedMath.normalize(vector, gain: gain)
             #else
-            let scale = gain / Float(vector.reduce(0) { $0 + $1 * $1 }).squareRoot()
+            let scale = (1 / Float(vector.reduce(0) { $0 + $1 * $1 }).squareRoot()) * gain
             for i in vector.indices { samples[i] = Float(vector[i]) * scale }
             #endif
             for i in vector.indices {
@@ -152,17 +173,25 @@ struct BandDecoder {
             let units: Float = low == nil ? 1 : 1024
             samples = CELTFixedMath.normalize(samples.map { Int(($0*units).rounded()) },gain: gain,epsilon: 1)
             #else
-            let scale = gain / (1e-15 + samples.reduce(0) { $0 + $1 * $1 }).squareRoot()
+            let scale = (1 / (1e-15 + samples.reduce(0) { $0 + $1 * $1 }).squareRoot()) * gain
             for i in samples.indices { samples[i] *= scale }
             #endif
         }
         return DecodedBand(samples: samples, mask: mask)
     }
 
+    private mutating func signBit() -> UInt32 {
+        if recorded != nil {
+            defer { recorded!.signIndex += 1 }
+            return recorded!.signs[recorded!.signIndex]
+        }
+        return coder.decodeBits(count: 1)
+    }
+
     private mutating func sign() -> Float {
         guard remaining >= 8 else { return 1 }
         remaining -= 8
-        return coder.decodeBits(count: 1) == 0 ? 1 : -1
+        return signBit() == 0 ? 1 : -1
     }
 
     private func haar(_ samples: inout [Float], stride: Int) {
@@ -238,7 +267,7 @@ struct BandDecoder {
         let fold: [Float]
         if n == 2 {
             let hasSide = split.angle != 0 && split.angle != 16384
-            let orientation: Float = hasSide && coder.decodeBits(count: 1) != 0 ? -1 : 1
+            let orientation: Float = hasSide && signBit() != 0 ? -1 : 1
             if hasSide { budget -= 8; remaining -= 8 }
             let main = mono(n: n, bits: budget, blocks: blocks, low: low, lm: lm, fill: fill)
             fold = main.samples
