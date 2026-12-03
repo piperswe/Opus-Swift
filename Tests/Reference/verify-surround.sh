@@ -3,6 +3,9 @@ set -euo pipefail
 ref=${1:?missing reference directory}
 tmp=${2:?missing output directory}
 prefix=${3:-}
+"${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/channel-transition.c "$ref/.libs/libopus.a" -lm -o "$tmp/channel-transition"
+"$tmp/channel-transition" > "$tmp/channel-transition.bit"
+cmp "Tests/OpusTests/Fixtures/${prefix}channel-transition.bit" "$tmp/channel-transition.bit"
 "${CC:-clang}" -O2 -ffp-contract=off -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/include" -I"$ref/celt" -I"$ref/silk" Tests/Reference/surround-analysis.c "$ref/.libs/libopus.a" -lm -o "$tmp/surround-analysis"
 "$tmp/surround-analysis" > "$tmp/surround-analysis.txt"
 cmp "Tests/OpusTests/Fixtures/${prefix}surround-analysis.txt" "$tmp/surround-analysis.txt"

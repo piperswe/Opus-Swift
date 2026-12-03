@@ -101,6 +101,8 @@ with tempfile.TemporaryDirectory() as directory:
             b = run(swift / "opus_demo", *flags, work / "swift.out")
             if a != b or a[0]:
                 raise SystemExit(f"Demo transcript differs for {flags}: {a} vs {b}")
+            if mode and "-random_framesize" in options and (work/"reference.out").read_bytes() != (work/"swift.out").read_bytes():
+                raise SystemExit("Variable-duration packet bytes or final ranges differ")
 print("Ten encoder and loopback bitrate transcripts match")
 
 # The demo skips its range comparison after loss and on the first record.

@@ -14,6 +14,7 @@ The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 
 - [x] Match the minimum two-byte custom packet and compare 300 successive capacity changes per arithmetic configuration against the release.
 - [x] Expose caller-provided custom-mode packet and PCM buffers and verify both sample types, sliced input, short output, retry, and packet loss.
 - [x] Verify 480 surround packets, 240 projection packets, 300 custom packets, 960 custom-control packets, custom demo loopbacks and 42 repacketizer CLI cases in each arithmetic configuration on pinned Linux x86-64 ([tested revision](https://github.com/piperswe/Opus-Swift/commit/0cebc18)).
+- [x] Preserve both input channels through CELT analysis when encoding mono, and reproduce all 61 packets and final ranges through the stereo-to-mono-to-stereo transition in both arithmetic configurations.
 - [x] Replay the upstream randomized CELT and SILK primitive tests with the host random sequence, including fixed-point transform accuracy and both 409,600-stream entropy loops.
 - [ ] Finish the outstanding Swift upstream test cases and reconcile their assertions and inputs against the [case-level coverage map](Tests/Reference/COVERAGE.md#upstream-cases).
 - [ ] Run the complete acceptance command on the release candidate, including macOS and Linux, all 120 decoder-vector cases per arithmetic configuration, simulator builds, the downstream client, C callers, feature configurations and CLI comparisons.

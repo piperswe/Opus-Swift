@@ -101,6 +101,35 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor,data.count)
     }
 
+    func testStereoInputAcrossCodedChannelChanges() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+"channel-transition", withExtension: "bit", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        var encoder = try OpusEncoder(sampleRate: 48000, channels: 2, bitrate: 32000, application: .voice)
+        try encoder.setComplexity(10)
+        try encoder.setLSBDepth(16)
+        encoder.variableBitrate = true
+        var cursor = 0, position = 0
+        for frame in 0..<61 {
+            if frame == 16 { encoder.forcedMode = .celt }
+            let size = frame < 17 ? 960 : (frame < 53 ? 120 : 480)
+            let pcm = (position..<position+2*size).map { i in
+                i < 48000 ? Int16((i*117+i/2*17)%32000-16000) : 0
+            }
+            position += pcm.count
+            let packet = try encoder.encode(pcm, maximumBytes: 1500)
+            let length = bytes[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
+            let range = bytes[cursor+4..<cursor+8].reduce(UInt32.zero) { ($0 << 8) | UInt32($1) }
+            let expected = bytes[cursor+8..<cursor+8+length]
+            guard packet.elementsEqual(expected), encoder.finalRange == range else {
+                XCTFail("Packet or final range mismatch at frame \(frame), \(size) samples per channel")
+                return
+            }
+            XCTAssertEqual(PacketHeader(toc: packet[0]).channels, (17..<53).contains(frame) ? 1 : 2)
+            cursor += 8+length
+        }
+        XCTAssertEqual(cursor, bytes.count)
+    }
+
     func testLowDelayCorpusAgainstReference() throws {
         try compareDemoCorpus("lowdelay-cbr", application: .restrictedLowDelay, bitrate: 96000)
     }

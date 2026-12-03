@@ -39,6 +39,8 @@ The DRED demo comparison uses the same stereo PCM, 20% expected loss and 200 ms 
 
 `compare-tools.py` compares the encoder, loopback and decoder diagnostics against the release. It also compares eight packet-file and entropy-range exit cases. The vector runner sets `OPUS_CHECK_FIRST_RANGE=1` to validate the first record in addition to the range comparisons performed by the release demo. `check-demo-options.py` compares exit status, both diagnostic streams, and output-file creation for 36 invocations. `check-demo-streams.py` compares regular files, piped input, and named-pipe output for PCM and packet streams, including partial frames and delayed decisions. `check-repacketizer.py` checks 42 invocations including merge and split, partial records, invalid lengths, incompatible frames, file errors and option diagnostics. The bitrate tests cover inactive frames, loss, FEC, delayed decisions, random frame sizes, and the last incomplete PCM frame.
 
+`channel-transition.c` reproduces the 48 kHz stereo VoIP sequence selected by the Linux demo’s random frame-size option. It moves from 20 ms hybrid stereo to 2.5 ms CELT mono and back to 10 ms CELT stereo. The Swift tests compare all 61 packets and ranges to independent floating-point and fixed-point fixtures. The CLI comparison also checks the packet files produced by each platform’s own frame-size sequence.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.
