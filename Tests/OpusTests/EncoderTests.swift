@@ -180,8 +180,11 @@ final class EncoderTests: XCTestCase {
                 try encoder.setBitrate(16400)
                 try encoder.setForcedChannels(2)
             }
-            let pcm: [Int16] = (frame*640..<(frame+1)*640).map { i in
-                Int16((i*117 + (i/2)*17)%32000 - 16000)
+            var pcm = [Int16](repeating: 0, count: 640)
+            for index in pcm.indices {
+                let position = frame * pcm.count + index
+                let amplitude = 117 * position + 17 * (position / 2)
+                pcm[index] = Int16(amplitude % 32000 - 16000)
             }
             let packet = try encoder.encode(pcm, maximumBytes: 1500)
             XCTAssertEqual(PacketHeader(toc: packet[0]).channels, (16..<32).contains(frame) ? 1 : 2)
@@ -258,7 +261,12 @@ final class EncoderTests: XCTestCase {
                 try encoder.setBitrate(6000)
                 encoder.requestedBandwidth = .narrow
             }
-            let pcm = (0..<480).map { Int16(((frame*480+$0)%123-61)*7) }
+            var pcm = [Int16](repeating: 0, count: 480)
+            for index in pcm.indices {
+                let position = frame * pcm.count + index
+                let phase = position % 123 - 61
+                pcm[index] = Int16(phase * 7)
+            }
             let packet = try encoder.encode(pcm)
             XCTAssertEqual(PacketHeader(toc: packet[0]).bandwidth, frame < 137 ? .medium : .narrow)
             return (packet,encoder.finalRange)
