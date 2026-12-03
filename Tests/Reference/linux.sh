@@ -29,6 +29,6 @@ OPUS_FULL_TESTS=1 swift test -c release --traits FixedPoint,CustomModes --scratc
 fixedbin=$(swift build -c release --scratch-path "$work/swift-fixed" --show-bin-path)
 Tests/Reference/verify-fixed.sh "$work/fixed/opus-1.5.2" "$fixedbin" "$vectors"
 "${CC:-clang}" -I"$ref/include" Tests/Reference/corpus.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$work/swift-corpus"
-"$work/swift-corpus" "$work/swift.pcm" "$work/swift.bit"
+"$work/swift-corpus" "$work/swift.pcm" "$work/swift.bit" --mode-bandwidths
 cmp "$work/ref/corpus.pcm" "$work/swift.pcm"
-python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$core/opus_demo" "$work/ref/corpus.pcm" --transitions "$work/ref/corpus.bit" "$work/swift.bit"
+python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$core/opus_demo" "$work/ref/corpus.pcm" --transitions "$work/ref/modes.bit" "$work/swift.bit"

@@ -55,6 +55,13 @@ if args.transitions:
     expected, actual = (list(records(file)) for file in args.transitions)
     for index, (mode, bitrate) in enumerate([("SILK", 20000), ("hybrid", 32000), ("CELT", 96000), ("SILK", 24000)]):
         start = 12*index
+        for label, stream in [("reference", expected), ("Swift", actual)]:
+            # The first packet may still use the previous mode during a transition.
+            for frame, (packet, _) in enumerate(stream[start+1:start+12], start+1):
+                actual_mode = "CELT" if packet[0] >= 128 else "hybrid" if packet[0] >= 96 else "SILK"
+                if actual_mode != mode:
+                    failures.append(f"Frame {frame}, {label} signalled {actual_mode}, expected {mode}")
+                    break
         compare(expected[start:start+12], actual[start:start+12],
                 f"transition to {mode}, 48 kHz stereo, {bitrate} bit/s, 20 ms VBR", start, failures)
     if len(expected) != 48 or len(actual) != 48:

@@ -87,6 +87,7 @@ for setting in 'voip 20000' 'voip 32000' 'audio 96000'; do
     "$swiftbin/opus_demo" -d 48000 2 "$tmp/speech.bit" "$tmp/swift.pcm"
     "$ref/opus_compare" -s "$tmp/reference.pcm" "$tmp/swift.pcm"
 done
+Tests/Reference/cross-decode.sh "$ref" "$swiftbin" "$native" "$tmp"
 python3 Tests/Reference/compare-tools.py "$ref" "$swiftbin" "$tmp/corpus.bit"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
     "${CC:-clang}" -O2 -I"$ref/include" "$ref/tests/test_opus_decode.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-decoder"

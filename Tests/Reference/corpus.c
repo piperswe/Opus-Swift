@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "opus.h"
 
 static void word(uint32_t value, FILE *file) {
@@ -11,7 +12,8 @@ static void word(uint32_t value, FILE *file) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    int mode_bandwidths = argc == 4 && !strcmp(argv[3], "--mode-bandwidths");
+    if (argc != 3 && !mode_bandwidths) return 2;
     FILE *pcm = fopen(argv[1], "wb"), *bits = fopen(argv[2], "wb");
     if (!pcm || !bits) return 1;
     int error;
@@ -25,6 +27,8 @@ int main(int argc, char **argv) {
         /* Private control from src/opus_private.h in the pinned release. */
         if (opus_encoder_ctl(encoder, 11002, modes[phase]) ||
             opus_encoder_ctl(encoder, OPUS_SET_BITRATE(bitrates[phase]))) return 1;
+        if (mode_bandwidths && opus_encoder_ctl(encoder, OPUS_SET_BANDWIDTH(
+            modes[phase] == 1000 ? OPUS_BANDWIDTH_WIDEBAND : OPUS_BANDWIDTH_FULLBAND))) return 1;
         opus_int16 samples[1920];
         for (int i = 0; i < 1920; i++) {
             seed = seed * UINT32_C(1664525) + UINT32_C(1013904223);

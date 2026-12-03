@@ -32,6 +32,18 @@ final class DecoderTests: XCTestCase {
         }
     }
 
+    func testAllThreeCodedModesAndTransitionRanges() throws {
+        let records = try corpus("forced-modes")
+        XCTAssertEqual(records.count, 48)
+        var decoder = try OpusDecoder(sampleRate: 48000, channels: 2)
+        for (i, record) in records.enumerated() {
+            let expected: OpusMode = i < 12 || i >= 36 ? .silk : (i < 25 ? .hybrid : .celt)
+            XCTAssertEqual(try OpusPacket(record.bytes).header.mode, expected, "frame \(i)")
+            XCTAssertEqual(try decoder.decodeInt16(record.bytes).count, 1920)
+            XCTAssertEqual(decoder.finalRange, record.range, "frame \(i)")
+        }
+    }
+
     func testModeTransitionsAgainstReference() throws {
         let records = try corpus()
         #if FixedPoint

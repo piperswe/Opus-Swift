@@ -18,4 +18,6 @@ make -j6 check SEED=42
 "$CC" $CFLAGS -Iinclude "$here/corpus.c" .libs/libopus.a -lm -o ../corpus
 cd ..
 ./corpus corpus.pcm corpus.bit
-shasum -a 256 corpus.pcm corpus.bit
+./corpus modes.pcm modes.bit --mode-bandwidths
+cmp corpus.pcm modes.pcm
+shasum -a 256 corpus.pcm corpus.bit modes.bit
