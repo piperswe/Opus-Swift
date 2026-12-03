@@ -6,6 +6,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$root"
 "${CC:-clang}" -O2 -I"$ref" -I"$ref/include" -I"$ref/celt" Tests/Reference/fixed-transforms.c "$ref/.libs/libopus.a" -lm -o "$tmp/transforms"
+"${CC:-clang}" -O2 -ffp-contract=off -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/include" -I"$ref/celt" -I"$ref/silk" Tests/Reference/encoder-input-filter.c "$ref/.libs/libopus.a" -lm -o "$tmp/input-filter"
+"$tmp/input-filter" > "$tmp/input-filter.txt"
+cmp Tests/OpusTests/Fixtures/encoder-filter-fixed.txt "$tmp/input-filter.txt"
 "$tmp/transforms" > "$tmp/hashes"
 cmp Tests/OpusTests/Fixtures/fixed-transforms.txt "$tmp/hashes"
 "${CC:-clang}" -O2 -DCUSTOM_MODES -I"$ref/include" Tests/Reference/custom-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/custom"

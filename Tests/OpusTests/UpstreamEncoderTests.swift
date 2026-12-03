@@ -69,7 +69,7 @@ final class UpstreamEncoderTests: XCTestCase {
                     }
                     #endif
                     XCTAssertEqual(try decoder.decodeInt16(data).count,n*channels)
-                    XCTAssertEqual(decoder.finalRange,encoder.finalRange)
+                    XCTAssertEqual(decoder.finalRange,encoder.finalRange,"rate \(rate), channels \(channels), bitrate \(bps), frame size \(n), offset \(offset), TOC \(data[0])")
                     offset += n
                 } while offset < frames-(full ? 5760 : n)
             }
@@ -117,7 +117,7 @@ final class UpstreamEncoderTests: XCTestCase {
                     XCTAssertLessThanOrEqual(bytes.count,1500)
                     let packet = try randomPadding(bytes,streams: 1,random: &random)
                     XCTAssertEqual(try decoder.decodeInt16(packet).count,2*n)
-                    XCTAssertEqual(encoder.finalRange,decoder.finalRange)
+                    XCTAssertEqual(encoder.finalRange,decoder.finalRange,"rate control \(rc), setting \(index), frame \(frame), TOC \(bytes[0]), length \(bytes.count)")
                     _ = try recovery.recoverInt16(samples: n,from: packet)
                     if random.next() & 3 == 0 { _ = try mono.recoverInt16(samples: 5760) }
                     else { XCTAssertEqual(try mono.decodeInt16(packet).count,n) }

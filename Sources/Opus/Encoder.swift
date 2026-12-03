@@ -31,7 +31,7 @@ public struct OpusEncoder: Sendable {
     private var celtFade = CELTInputFade()
     private var automaticBandwidth: OpusBandwidth?
     private var highpassFrequency = SILKFrameEncoder.minimumHighpass
-    private var highpass = [Float](repeating: 0,count: 4)
+    private var highpass = EncoderInputFilter()
     private var inputHistory: [Float]
     private var delayCount: Int { application == .restrictedLowDelay ? 0 : channels*sampleRate/250 }
     public private(set) var bitrate: Int
@@ -181,7 +181,7 @@ public struct OpusEncoder: Sendable {
         celtFade = CELTInputFade()
         automaticBandwidth = nil
         highpassFrequency = SILKFrameEncoder.minimumHighpass
-        highpass = .init(repeating: 0,count: 4)
+        highpass = EncoderInputFilter()
         inputHistory = .init(repeating: 0,count: inputHistory.count)
         finalRange = 0
         #if DRED
@@ -242,11 +242,17 @@ public struct OpusEncoder: Sendable {
         return variableBitrate ? data : try OpusPacket.pad(data,to: max(data.count,cbrBytes))
     }
 
-    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, lookahead: [Float]? = nil) throws -> [UInt8] {
-        let count = pcm.count/channels
+    private mutating func encodePacket(_ input: [Float], maximumBytes: Int, precision: Int, lookahead: [Float]? = nil) throws -> [UInt8] {
+        let count = input.count/channels
         let valid = [1,2,4,8,16,24,32,40,48].contains(count/(sampleRate/400))
-        guard maximumBytes > 0, valid, count.isMultiple(of: sampleRate/400), pcm.count == count*channels,
-              pcm.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
+        guard maximumBytes > 0, valid, count.isMultiple(of: sampleRate/400), input.count == count*channels,
+              input.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
+        #if FixedPoint
+        let pcm = input.map { Float(SILKFrameEncoder.sample($0))/32768 }
+        let precision = min(16,precision)
+        #else
+        let pcm = input
+        #endif
         if count == sampleRate/10 && maximumBytes == 1 { throw OpusError.bufferTooSmall }
         let frequency = sampleRate/count, frequency12 = 12*sampleRate/count
         let rate = effectiveBitrate(frames: count,bytes: maximumBytes)
@@ -286,7 +292,7 @@ public struct OpusEncoder: Sendable {
             silent = pcm.allSatisfy { abs($0) <= 1/Float(1 << precision) }
             #endif
             if next.tonality == nil { next.tonality = TonalityAnalysis() }
-            info = next.tonality!.analyze(lookahead ?? pcm, channels: channels, sampleRate: sampleRate, lsb: precision, frameSize: count)
+            info = next.tonality!.analyze(lookahead ?? input, channels: channels, sampleRate: sampleRate, lsb: precision, frameSize: count)
             if !silent, let info, info.activity > 0.1 {
                 next.peakSignalEnergy = max(0.999*peakSignalEnergy,Self.energy(pcm))
             }
@@ -395,28 +401,8 @@ public struct OpusEncoder: Sendable {
     private mutating func filterInput(_ input: [Float], speechMode: Bool) -> [Float] {
         let target = speechMode ? speech.highpassTarget : SILKFrameEncoder.minimumHighpass
         highpassFrequency += ((target-highpassFrequency)*983) >> 16
-        var result = input
-        if application == .voice {
-            let cutoff = SILKLinearPrediction.linearGain(highpassFrequency >> 8)
-            let frequency = 2471*cutoff/(sampleRate/1000)
-            let radius = (1 << 28)-471*frequency, r22 = radius >> 6
-            let a0 = Float((r22*(((frequency*frequency) >> 16)-(2 << 22))) >> 16)/268435456
-            let a1 = Float((r22*r22) >> 16)/268435456, b0 = Float(radius)/268435456
-            for i in result.indices {
-                let s = 2*(i%channels), x = input[i], y = highpass[s]+b0*x
-                highpass[s] = highpass[s+1]-y*a0-2*b0*x
-                highpass[s+1] = -y*a1+b0*x+1e-30
-                result[i] = y
-            }
-        } else {
-            let coefficient: Float = (Float(6.3)*3)/Float(sampleRate)
-            for i in result.indices {
-                let s = 2*(i%channels), x = input[i]
-                result[i] = x-highpass[s]
-                highpass[s] = coefficient*x+1e-30+(1-coefficient)*highpass[s]
-            }
-        }
-        return result
+        let cutoff = application == .voice ? SILKLinearPrediction.linearGain(highpassFrequency >> 8) : nil
+        return highpass.apply(input,rate: sampleRate,channels: channels,voiceCutoff: cutoff)
     }
 
     private struct PacketConfiguration {
@@ -615,7 +601,7 @@ public struct OpusEncoder: Sendable {
             let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: hybrid ? desired-speechBits : nil, width: celtWidth)
             let prefill = hybrid && precedingMode != nil && precedingMode != .hybrid ? prefillSamples(history, codedChannels: codedChannels) : nil
             return try finishSpeechPacket(header: header, coder: coded.1, pcm: pcm, channels: codedChannels,
-                                          lm: lm, end: !hybrid && speechRate == 8 ? 13 : end, size: space, reservedBytes: configuration.reservedRate/(8*frequency), redundancy: extra, celtFirst: switchingFromCELT || bandwidthChange, bandwidthChange: bandwidthChange, highBandRate: max(0,actualRate-speechBits), prefill: prefill)
+                                          lm: lm, end: hybrid ? end : (speechRate == 8 ? 13 : 17), size: space, reservedBytes: configuration.reservedRate/(8*frequency), redundancy: extra, celtFirst: switchingFromCELT || bandwidthChange, bandwidthChange: bandwidthChange, highBandRate: max(0,actualRate-speechBits), prefill: prefill)
         }
         let header = UInt8(128 + 32*bandwidth + 8*lm + (codedChannels-1)*4)
         let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: nil, width: CELTInputFade.width(equivalentRate: equivalentRate))
@@ -714,7 +700,11 @@ public struct OpusEncoder: Sendable {
         let disablePrediction = predictionDisabled || forceIntra
         let m = 1 << lm, n = geometry.shortSize*m, up = geometry.rate/sampleRate, c = codedChannels ?? channels
         let edges = geometry.edges, bands = firstBand..<end
+        #if FixedPoint
+        let threshold: Float = 0
+        #else
         let threshold = 1/Float(1 << (inputPrecision ?? lsbDepth))
+        #endif
         let silent = overlapPeak <= threshold && pcm.allSatisfy { abs($0) <= threshold }
         overlapPeak = pcm.suffix(c*geometry.window.count/up).reduce(Float.zero) { max($0,abs($1)) }
         var spectrum = [[Float]](), target = energies, amplitudes = energies
@@ -1046,7 +1036,7 @@ extension OpusEncoder {
         data += [stereoWidth.xx,stereoWidth.xy,stereoWidth.yy,stereoWidth.smoothed,stereoWidth.peak].map(\.bitPattern)
         data.append(UInt32(automaticBandwidth?.rawValue ?? 0))
         data += [UInt32(highpassFrequency),UInt32(speech.highpassTarget),UInt32(speech.previousLowBandQuality)]
-        data += highpass.map(\.bitPattern)
+        data += highpass.words
         data += [celtFade.previousGain.bitPattern, UInt32(celtFade.previousWidth)]
         data += speech.stereo.words
         data.append(UInt32(speech.previousActivity))
@@ -1143,7 +1133,7 @@ extension OpusEncoder {
         cursor += 1
         highpassFrequency = Int(words[cursor]); speech.highpassTarget = Int(words[cursor+1])
         speech.previousLowBandQuality = Int(words[cursor+2]); cursor += 3
-        highpass = floats(4)
+        highpass = EncoderInputFilter(restoring: words+cursor); cursor += 4
         celtFade = CELTInputFade(previousGain: Float(bitPattern: words[cursor]), previousWidth: Int(words[cursor+1]))
         cursor += 2
         speech.stereo = SILKStereoAnalysis(restoring: words+cursor)

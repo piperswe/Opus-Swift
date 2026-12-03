@@ -35,6 +35,8 @@ The long-duration demo corpus repeats the seed-42 stereo PCM five times. It comp
 
 The DRED demo comparison uses the same stereo PCM, 20% expected loss and 200 ms of requested redundancy. It compares 984 full packets and entropy ranges across six durations, four application/bitrate/FEC settings and both CBR and VBR. The 49-record 32 kbit/s voice VBR stream is bundled as `voip-dred.bit` (SHA-256 `7b98f5b3a2544bb431ff611b1a0c6f235268e373aeb564968457892d96d0f91e`). `encoder-client.c --dred` also copies the live 40 kbit/s CBR encoder before every frame with in-band FEC and DRED enabled together.
 
+`encoder-input-filter.c` fingerprints every output sample and all four filter state words after each frame for the scalar floating-point and fixed-point builds. Each configuration covers 160 frames across five sample rates, mono and stereo, DC rejection and changing VoIP cutoffs. The Swift test restores the filter state before every frame.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.

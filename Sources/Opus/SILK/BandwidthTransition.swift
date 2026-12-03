@@ -38,14 +38,28 @@ struct SILKBandwidthTransition: Sendable {
         let fraction = (256-position)*1024, index = fraction >> 16, part = fraction & 65535
         let taps = zip(Self.taps[index],Self.taps[min(4,index+1)]).map { $0+((($1-$0)*part) >> 16) }
         position = min(256,max(0,position+direction))
-        let a = -taps[3], b = -taps[4]
-        return samples.map { x in
-            let y = (memory[0]+((taps[0]*x) >> 16)) << 2
-            memory[0] = memory[1]+((((y*(a & 16383)) >> 16)+8192) >> 14)
-                + ((y*(a >> 14)) >> 16) + ((taps[1]*x) >> 16)
-            memory[1] = ((((y*(b & 16383)) >> 16)+8192) >> 14)
-                + ((y*(b >> 14)) >> 16) + ((taps[2]*x) >> 16)
-            return Int(Int16(clamping: (y+16383) >> 14))
-        }
+        let biquad = SILKBiquad(b0: taps[0],b1: taps[1],b2: taps[2],a0: taps[3],a1: taps[4])
+        return samples.map { biquad.filter($0,memory: &memory,offset: 0) }
+    }
+}
+
+// Transposed direct-form II with Q28 coefficients and Q12 delay elements.
+struct SILKBiquad {
+    let b0: Int, b1: Int, b2: Int
+    let a0Upper: Int, a0Lower: Int, a1Upper: Int, a1Lower: Int
+
+    init(b0: Int, b1: Int, b2: Int, a0: Int, a1: Int) {
+        self.b0 = b0; self.b1 = b1; self.b2 = b2
+        a0Upper = (-a0) >> 14; a0Lower = (-a0) & 16383
+        a1Upper = (-a1) >> 14; a1Lower = (-a1) & 16383
+    }
+
+    func filter(_ x: Int, memory: inout [Int], offset: Int) -> Int {
+        let y = (memory[offset]+((b0*x) >> 16)) << 2
+        memory[offset] = memory[offset+1]+((((y*a0Lower) >> 16)+8192) >> 14)
+            + ((y*a0Upper) >> 16) + ((b1*x) >> 16)
+        memory[offset+1] = ((((y*a1Lower) >> 16)+8192) >> 14)
+            + ((y*a1Upper) >> 16) + ((b2*x) >> 16)
+        return Int(Int16(clamping: (y+16383) >> 14))
     }
 }

@@ -248,7 +248,7 @@ struct SILKFrameEncoder: Sendable {
         return (header+UInt8(8*(blockCount-1)),packet.coder)
     }
 
-    private static func sample(_ pcm: Float) -> Int {
+    static func sample(_ pcm: Float) -> Int {
         Int(Int16(clamping: Int((32768*min(1,max(-1,pcm))).rounded(.toNearestOrEven))))
     }
 
