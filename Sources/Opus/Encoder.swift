@@ -453,6 +453,21 @@ public struct OpusEncoder: Sendable {
                     maxBits -= other*3/4
                 }
             }
+            if switchingFromCELT {
+                let ramp = sampleRate/400
+                let start = history.count/channels - delayCount/channels - ramp
+                var warmup = history
+                for frame in 0..<(start+ramp) {
+                    let window = frame < start ? 0 : CELTModeTables.window[(frame-start)*(48000/sampleRate)]
+                    for ch in 0..<channels { warmup[frame*channels+ch] *= window*window }
+                }
+                if codedChannels != channels {
+                    warmup = stride(from: 0,to: warmup.count,by: 2).map { (warmup[$0]+warmup[$0+1])*0.5 }
+                }
+                _ = try speech.encode(warmup,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,
+                                      complexity: 0,capacity: 0,maxBits: 0,bitrate: speechBits,cbr: false,
+                                      toMono: downmixPending,fec: false,loss: 0,prefill: true)
+            }
             let original = speech
             do {
                 let wantsFEC = inBandFEC && expectedLossPercent > 0
@@ -522,7 +537,7 @@ public struct OpusEncoder: Sendable {
         let length = sampleRate/200*channels
         var redundant = [UInt8](), redundantRange: UInt32 = 0
         if extra > 0 && celtFirst {
-            redundant = try encodeFrame(Array(pcm.prefix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels)
+            redundant = try encodeFrame(Array(pcm.prefix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels, constantRate: true)
             redundantRange = finalRange
             resetCELT()
         }
@@ -547,8 +562,8 @@ public struct OpusEncoder: Sendable {
             resetCELT()
             let start = pcm.count-length
             let prefill = Array(pcm[(start-length/2)..<start])
-            _ = try encodeFrame(prefill, lm: 0, end: end, capacity: 2, codedChannels: channels)
-            redundant = try encodeFrame(Array(pcm.suffix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels)
+            _ = try encodeFrame(prefill, lm: 0, end: end, capacity: 2, codedChannels: channels, forceIntra: true, constantRate: true)
+            redundant = try encodeFrame(Array(pcm.suffix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels, forceIntra: true, constantRate: true)
             redundantRange = finalRange
         }
         packet += redundant
@@ -557,7 +572,7 @@ public struct OpusEncoder: Sendable {
     }
 
     mutating func encodeFrame(_ pcm: [Float], lm: Int, end: Int, capacity: Int,
-                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false) throws -> [UInt8] {
+                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, constantRate: Bool = false) throws -> [UInt8] {
         let disablePrediction = predictionDisabled || forceIntra
         let m = 1 << lm, n = geometry.shortSize*m, up = geometry.rate/sampleRate, c = codedChannels ?? channels
         let edges = geometry.edges, bands = firstBand..<end
@@ -651,7 +666,7 @@ public struct OpusEncoder: Sendable {
         }
         let spectral = CELTSpectralAnalysis(logEnergy: target,longEnergy: longEnergy,previous: energies,
             geometry: geometry,channels: c,bands: bands,lm: lm,capacity: effectiveBytes,depth: lsbDepth,
-            transient: transient,vbr: variableBitrate,constrained: firstBand == 0 && constrainedVariableBitrate)
+            transient: transient,vbr: variableBitrate && !constantRate,constrained: firstBand == 0 && constrainedVariableBitrate)
         var distortion: Float = 0
         for ch in 0..<c {
             for i in bands {

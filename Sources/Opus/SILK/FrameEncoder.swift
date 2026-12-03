@@ -204,7 +204,7 @@ struct SILKFrameEncoder: Sendable {
         throw OpusError.internalError
     }
 
-    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int) throws -> (UInt8,RangeEncoder) {
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int, prefill: Bool = false) throws -> (UInt8,RangeEncoder) {
         let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
         let duration = pcm.count/channels*1000/sampleRate
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
@@ -271,6 +271,11 @@ struct SILKFrameEncoder: Sendable {
         let activityLevels = samples.indices.map { $0 < coded ? activityResults[$0].activity : 0 }
         previousActivity = activityLevels[0]
         previousLowBandQuality = activityResults[0].quality[0]
+        if prefill {
+            for ch in 0..<coded { frameSeeds[ch] = (frameSeeds[ch]+1)&3 }
+            previousMidOnly = midOnly
+            return (header,RangeEncoder(capacity: 0))
+        }
         var active = activityLevels.map { $0 >= 13 }
         if midOnly { active[1] = false }
         var coder = RangeEncoder(capacity: capacity)

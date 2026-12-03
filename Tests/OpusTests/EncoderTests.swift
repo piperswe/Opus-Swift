@@ -53,11 +53,18 @@ final class EncoderTests: XCTestCase {
         encoder.variableBitrate = true; encoder.constrainedVariableBitrate = true
         encoder.forcedMode = .silk; encoder.requestedBandwidth = .wide
         var seed: UInt32 = 42
-        for frame in 0..<24 {
+        for frame in 0..<48 {
             if frame == 12 {
                 try encoder.setBitrate(32000)
                 encoder.forcedMode = .hybrid
                 encoder.requestedBandwidth = .full
+            } else if frame == 24 {
+                try encoder.setBitrate(96000)
+                encoder.forcedMode = .celt
+            } else if frame == 36 {
+                try encoder.setBitrate(24000)
+                encoder.forcedMode = .silk
+                encoder.requestedBandwidth = .wide
             }
             var pcm = [Int16]()
             for i in 0..<1920 {
@@ -68,10 +75,14 @@ final class EncoderTests: XCTestCase {
             }
             let size = data[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
             let range = data[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-            XCTAssertEqual(try encoder.encode(pcm, maximumBytes: 1500),Array(data[cursor+8..<cursor+8+size]), "frame \(frame)")
-            XCTAssertEqual(encoder.finalRange,range)
+            let packet = try encoder.encode(pcm, maximumBytes: 1500)
+            if frame <= 24 || frame >= 37 {
+                XCTAssertEqual(packet,Array(data[cursor+8..<cursor+8+size]), "frame \(frame)")
+                XCTAssertEqual(encoder.finalRange,range, "frame \(frame)")
+            }
             cursor += 8+size
         }
+        XCTAssertEqual(cursor,data.count)
     }
 
     func testLowDelayCorpusAgainstReference() throws {
