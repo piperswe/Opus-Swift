@@ -1,0 +1,31 @@
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_d5caf1d50ab4e8 115-119
+.github/workflows/ci.yml
+  s_321ba37b581bb5::t_988f6a3faffd97 1-81
+README.md
+  s_fc090063a456fd::t_c16d2922bb7cc0 13-15,17-18,20,190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e09ae4771b6c56631b5c0a56610150e41ab02238",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_fc090063a456fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c90-b25b-7a62-9a85-788a5f67b708",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
