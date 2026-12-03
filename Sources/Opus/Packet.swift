@@ -48,6 +48,26 @@ public struct OpusPacket: Sendable {
     public let payloadOffset: Int
     public let byteCount: Int
 
+    /// Reads the signalled frame count from the first one or two bytes.
+    public static func frameCount<Bytes: Collection>(in bytes: Bytes) throws -> Int where Bytes.Element == UInt8 {
+        guard let toc = bytes.first else { throw OpusError.badArgument }
+        switch toc & 3 {
+        case 0: return 1
+        case 3:
+            guard let count = bytes.dropFirst().first else { throw OpusError.invalidPacket }
+            return Int(count & 63)
+        default: return 2
+        }
+    }
+
+    /// Returns the duration per channel, checking the 120 ms packet limit.
+    public static func sampleCount<Bytes: Collection>(in bytes: Bytes, at rate: Int32) throws -> Int where Bytes.Element == UInt8 {
+        let frames = try frameCount(in: bytes)
+        let samples = frames * PacketHeader(toc: bytes.first!).samplesPerFrame(at: rate)
+        guard samples*25 <= Int(rate)*3 else { throw OpusError.invalidPacket }
+        return samples
+    }
+
     public init(_ bytes: [UInt8]) throws { try self.init(bytes[...]) }
 
     public init(_ bytes: ArraySlice<UInt8>, selfDelimited: Bool = false) throws {

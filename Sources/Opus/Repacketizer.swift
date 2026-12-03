@@ -30,6 +30,14 @@ public struct Repacketizer: Sendable {
         frames.append(Frame(payload: payload[...],padding: padding[...]))
     }
 
+    /// Emits the selected frames into caller-owned storage and returns the number of bytes written.
+    public func packet(frames selection: Range<Int>? = nil, into output: UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+        let bytes = try packet(frames: selection)
+        guard bytes.count <= output.count else { throw OpusError.bufferTooSmall }
+        _ = output.update(from: bytes)
+        return bytes.count
+    }
+
     private static func sizeField(_ size: Int) -> [UInt8] {
         if size < 252 { return [UInt8(size)] }
         let first = 252 + size % 4

@@ -22,11 +22,29 @@ public struct MultistreamDecoder: Sendable {
         decoders = try (0..<streams).map { try OpusDecoder(sampleRate: sampleRate,channels: $0 < coupledStreams ? 2 : 1) }
     }
 
+    public var gainQ8: Int16 {
+        get { decoders[0].gainQ8 }
+        set { for i in decoders.indices { decoders[i].gainQ8 = newValue } }
+    }
+    public var pitch: Int { decoders[0].pitch }
+    public var bandwidth: OpusBandwidth? { decoders[0].bandwidth }
+    public var lastPacketDuration: Int { decoders[0].lastPacketDuration }
+    public var complexity: Int { decoders[0].complexity }
+    public mutating func setComplexity(_ value: Int) throws {
+        for i in decoders.indices { try decoders[i].setComplexity(value) }
+    }
+
+    /// Returns a value copy of one coded stream, independent of subsequent decoding.
+    public func decoder(at stream: Int) throws -> OpusDecoder {
+        guard decoders.indices.contains(stream) else { throw OpusError.badArgument }
+        return decoders[stream]
+    }
+
     public mutating func reset() {
         for i in decoders.indices { decoders[i].reset() }
     }
 
-    private mutating func decode<Sample: Numeric>(_ bytes: [UInt8]?, recoverySamples: Int? = nil,
+    private mutating func decode<Sample: Numeric>(_ bytes: [UInt8]?, recoverySamples: Int? = nil, capacity: Int = .max,
         using operation: (inout OpusDecoder, OpusPacket?) throws -> [Sample]) throws -> [Sample] {
         var remaining = (bytes ?? [])[...], packets = [OpusPacket?](), frameCount = 0
         for s in decoders.indices {
@@ -42,6 +60,7 @@ public struct MultistreamDecoder: Sendable {
             remaining = remaining.dropFirst(packet.byteCount)
         }
         if let recoverySamples { frameCount = recoverySamples }
+        guard channels*frameCount <= capacity else { throw OpusError.bufferTooSmall }
         var next = decoders, output = [Sample](repeating: 0,count: channels*frameCount)
         var firstChannel = 0
         for s in packets.indices {
@@ -60,9 +79,19 @@ public struct MultistreamDecoder: Sendable {
     public mutating func decodeFloat(_ bytes: [UInt8]) throws -> [Float] {
         try decode(bytes) { try $0.decodeFloat($1!) }
     }
+    public mutating func decode(_ bytes: [UInt8], into output: UnsafeMutableBufferPointer<Float>) throws -> Int {
+        let pcm = try decode(bytes,capacity: output.count) { try $0.decodeFloat($1!) }
+        _ = output.update(from: pcm)
+        return pcm.count/channels
+    }
 
     public mutating func decodeInt16(_ bytes: [UInt8]) throws -> [Int16] {
         try decode(bytes) { try $0.decodeInt16($1!) }
+    }
+    public mutating func decode(_ bytes: [UInt8], into output: UnsafeMutableBufferPointer<Int16>) throws -> Int {
+        let pcm = try decode(bytes,capacity: output.count) { try $0.decodeInt16($1!) }
+        _ = output.update(from: pcm)
+        return pcm.count/channels
     }
     private func checkDuration(_ samples: Int) throws {
         guard samples > 0, samples <= sampleRate*120/1000, samples.isMultiple(of: sampleRate/400) else {
@@ -115,6 +144,14 @@ public struct ProjectionDecoder: Sendable {
     public mutating func decodeFloat(_ bytes: [UInt8]) throws -> [Float] {
         try mix(decoder.decodeFloat(bytes))
     }
+    public mutating func decode(_ bytes: [UInt8], into output: UnsafeMutableBufferPointer<Float>) throws -> Int {
+        var next = decoder
+        let pcm = try next.decodeFloat(bytes)
+        guard pcm.count <= output.count else { throw OpusError.bufferTooSmall }
+        _ = output.update(from: mix(pcm))
+        decoder = next
+        return pcm.count/channels
+    }
 
     public mutating func recoverFloat(samples: Int, from bytes: [UInt8]? = nil) throws -> [Float] {
         try mix(decoder.recoverFloat(samples: samples,from: bytes))
@@ -127,6 +164,14 @@ public struct ProjectionDecoder: Sendable {
 
     public mutating func decodeInt16(_ bytes: [UInt8]) throws -> [Int16] {
         try mix(decoder.decodeInt16(bytes))
+    }
+    public mutating func decode(_ bytes: [UInt8], into output: UnsafeMutableBufferPointer<Int16>) throws -> Int {
+        var next = decoder
+        let pcm = try next.decodeInt16(bytes)
+        guard pcm.count <= output.count else { throw OpusError.bufferTooSmall }
+        _ = output.update(from: mix(pcm))
+        decoder = next
+        return pcm.count/channels
     }
 
     public mutating func recoverInt16(samples: Int, from bytes: [UInt8]? = nil) throws -> [Int16] {

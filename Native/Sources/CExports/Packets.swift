@@ -31,19 +31,15 @@ public func frameSize(_ data: UnsafePointer<UInt8>, _ rate: Int32) -> Int32 {
 @_cdecl("opus_packet_get_nb_frames")
 public func frameCount(_ data: UnsafePointer<UInt8>?, _ length: Int32) -> Int32 {
     guard let data, length > 0 else { return OpusError.badArgument.rawValue }
-    switch data[0] & 3 {
-    case 0: return 1
-    case 3: return length < 2 ? OpusError.invalidPacket.rawValue : Int32(data[1] & 63)
-    default: return 2
-    }
+    let prefix = UnsafeBufferPointer(start: data,count: min(2,Int(length)))
+    return status { try Int32(OpusPacket.frameCount(in: prefix)) }
 }
 
 @_cdecl("opus_packet_get_nb_samples")
 public func sampleCount(_ data: UnsafePointer<UInt8>?, _ length: Int32, _ rate: Int32) -> Int32 {
-    let count = frameCount(data, length)
-    guard count >= 0, let data else { return count }
-    let samples = Int64(count) * Int64(frameSize(data, rate))
-    return samples * 25 > Int64(rate) * 3 ? OpusError.invalidPacket.rawValue : Int32(truncatingIfNeeded: samples)
+    guard let data, length > 0 else { return OpusError.badArgument.rawValue }
+    let prefix = UnsafeBufferPointer(start: data,count: min(2,Int(length)))
+    return status { try Int32(truncatingIfNeeded: OpusPacket.sampleCount(in: prefix,at: rate)) }
 }
 
 @_cdecl("opus_packet_parse")

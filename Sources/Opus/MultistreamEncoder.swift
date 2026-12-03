@@ -121,6 +121,18 @@ public struct MultistreamEncoder: Sendable {
         }
     }
 
+    public mutating func encode(_ pcm: UnsafeBufferPointer<Float>, into output: UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+        let packet = try encode(Array(pcm),maximumBytes: output.count)
+        _ = output.update(from: packet)
+        return packet.count
+    }
+
+    public mutating func encode(_ pcm: UnsafeBufferPointer<Int16>, into output: UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+        let packet = try encode(Array(pcm),maximumBytes: output.count)
+        _ = output.update(from: packet)
+        return packet.count
+    }
+
     public mutating func encode(_ pcm: [Int16], maximumBytes: Int = .max) throws -> [UInt8] {
         try encode(pcm.map { Float($0)/32768 }, maximumBytes: maximumBytes)
     }
