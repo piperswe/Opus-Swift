@@ -1,0 +1,29 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_246dd9154a8456 114-115
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_246dd9154a8456 37
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_246dd9154a8456 12,51-56
+Sources/Opus/CELT/FixedStereo.swift
+  s_321ba37b581bb5::t_440ed2035f8418 1-40
+Sources/Opus/CELT/BandEncoder.swift
+  s_321ba37b581bb5::t_e66e197484ba41 4-9,191-193,195,227,235-242,252,254-256,259-260,265,270,280-283,286-287,289
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_4255f77883baab 710-711,796
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a1899f43e9e181fcda948f2897605d8c7de76d4",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
