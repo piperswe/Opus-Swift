@@ -108,6 +108,8 @@ Using detected bandwidth for CELT band allocation and saving the coded intensity
 
 After sharing the faded prefill history between SILK and CELT and clearing energy predictors outside the coded bands, 399,051 of 399,055 packets and final ranges match on macOS arm64. All frames match in 198 of 200 configurations. The remaining differences are configuration 51 frames 0, 1 and 3 and configuration 141 frame 0. The `channel-transition.c --bandwidth` fixture encodes 32 stereo packets at 16 kHz, moving from wideband to narrowband and back. Both arithmetic builds match every packet and range.
 
+Clearing SILK low-pass delay elements on an internal sample-rate change and limiting DRED voice detection to complete 40 ms windows resolves the final four differences. All **399,055 packets and final entropy ranges across all 200 configurations** match the scalar floating-point release on macOS arm64. Full verification runs the expanded DRED comparison on both hosts. The independent `speech-corpus.c --active-filter` case changes the bitrate to 6 kbit/s and the packet duration to 40 ms during an active bandwidth transition. Both arithmetic builds match all 80 reference records.
+
 ### Encoder regression cases
 
 | `tests/opus_encode_regressions.c` | `EncoderRegressionTests` |

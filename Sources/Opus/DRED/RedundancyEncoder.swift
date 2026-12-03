@@ -14,7 +14,7 @@ struct RedundancyEncoder: Sendable {
     var analysis: LPCNetAnalysis
     var states = Array(repeating: [Float](repeating: 0,count: 19),count: 52)
     var latents = Array(repeating: [Float](repeating: 0,count: 21),count: 52)
-    var activity = [Float](repeating: 0,count: 424)
+    var activity = [Float](repeating: 0,count: 416)
     var length = 0, frameOffset = 0, latentOffset = 0, lastExtra = 0
 
     init() throws {
@@ -93,7 +93,9 @@ struct RedundancyEncoder: Sendable {
         var start = latentOffset, extra = 0
         let delayed = activity[0] != 0 && lastExtra > 0
         if delayed { start = lastExtra; lastExtra = 0 }
-        while start < length && !voiced(start) { start += 1; extra += 1 }
+        // Each voice decision spans two 20 ms latents (sixteen 2.5 ms activity ticks).
+        let availableWindows = min(length, activity.count / 8 - 1)
+        while start < availableWindows && !voiced(start) { start += 1; extra += 1 }
         if !delayed { lastExtra = extra }
         guard start+1 < length else { return [] }
         var coder = RangeEncoder(capacity: capacity)

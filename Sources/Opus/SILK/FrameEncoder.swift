@@ -302,6 +302,7 @@ struct SILKFrameEncoder: Sendable {
         let firstFrame = self.internalRate != rate || !hasEncodedFrame
         if self.internalRate != rate {
             for ch in 0..<channels {
+                bandwidthFilters[ch].memory = [0,0]
                 analysisBuffers[ch].changeRate(from: self.internalRate, to: rate, apiRate: sampleRate/1000,
                                                resampler: &resamplers[ch])
             }
@@ -393,6 +394,7 @@ struct SILKFrameEncoder: Sendable {
         } else { samples[0] = stereo.mono(samples[0]) }
         let coded = midOnly ? 1 : channels
         if coded == 2 && previousMidOnly {
+            bandwidthFilters[1].memory = [0,0]
             quantizers[1] = SILKNoiseQuantizer()
             gainIndex[1] = 10
             smoothedTilt[1] = 0

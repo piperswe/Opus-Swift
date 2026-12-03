@@ -36,7 +36,45 @@ static void bandwidth_switch(void) {
     opus_encoder_destroy(encoder);
 }
 
+/* Force the internal rate down while SILK's bandwidth filter is still active. */
+static void active_filter_rate_change(void) {
+    int error;
+    OpusEncoder *encoder = opus_encoder_create(48000, 1, OPUS_APPLICATION_VOIP, &error);
+    assert(encoder && error == OPUS_OK);
+    assert(!opus_encoder_ctl(encoder, 11002, 1000)); /* MODE_SILK_ONLY */
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_BITRATE(19000)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_COMPLEXITY(1)));
+    assert(!opus_encoder_ctl(encoder, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_WIDEBAND)));
+    uint32_t seed = 42;
+    for (int frame = 0; frame < 80; frame++) {
+        if (frame == 5) assert(!opus_encoder_ctl(encoder, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_NARROWBAND)));
+        if (frame == 35) {
+            assert(!opus_encoder_ctl(encoder, OPUS_SET_VBR(0)));
+            assert(!opus_encoder_ctl(encoder, OPUS_SET_BITRATE(6000)));
+            assert(!opus_encoder_ctl(encoder, OPUS_SET_PREDICTION_DISABLED(1)));
+        }
+        int samples = frame < 35 ? 960 : 1920;
+        opus_int16 pcm[1920];
+        for (int i = 0; i < samples; i++) {
+            seed = 1664525u*seed + 1013904223u;
+            pcm[i] = frame < 7 || frame >= 22 ? (int)(seed >> 16)/3 - 10000 : 0;
+        }
+        unsigned char packet[1276];
+        int bytes = opus_encode(encoder, pcm, samples, packet, sizeof(packet));
+        opus_uint32 range;
+        assert(bytes > 0 && !opus_encoder_ctl(encoder, OPUS_GET_FINAL_RANGE(&range)));
+        word(bytes);
+        word(range);
+        assert(fwrite(packet, 1, bytes, stdout) == (size_t)bytes);
+    }
+    opus_encoder_destroy(encoder);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--active-filter")) {
+        active_filter_rate_change();
+        return ferror(stdout);
+    }
     if (argc == 2 && !strcmp(argv[1],"--bandwidth-switch")) {
         bandwidth_switch();
         return ferror(stdout);

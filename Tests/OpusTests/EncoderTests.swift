@@ -205,6 +205,30 @@ final class EncoderTests: XCTestCase {
         }
     }
 
+    func testSILKRateChangeDuringLowpassTransition() throws {
+        var encoder = try OpusEncoder(sampleRate: 48000, channels: 1, bitrate: 19000, application: .voice)
+        encoder.forcedMode = .silk
+        encoder.requestedBandwidth = .wide
+        encoder.variableBitrate = true
+        encoder.constrainedVariableBitrate = true
+        try encoder.setComplexity(1)
+        var seed: UInt32 = 42
+        try compareReferencePackets("speech-active-filter", count: 80) { frame in
+            if frame == 5 { encoder.requestedBandwidth = .narrow }
+            if frame == 35 {
+                encoder.variableBitrate = false
+                try encoder.setBitrate(6000)
+                encoder.predictionDisabled = true
+            }
+            let pcm = (0..<(frame < 35 ? 960 : 1920)).map { _ -> Int16 in
+                seed = 1664525 &* seed &+ 1013904223
+                return (7..<22).contains(frame) ? 0 : Int16(Int(seed >> 16)/3 - 10000)
+            }
+            let packet = try encoder.encode(pcm)
+            return (packet, encoder.finalRange)
+        }
+    }
+
     func testSILKBandwidthChangeAtSixKilobits() throws {
         var encoder = try OpusEncoder(sampleRate: 12000, channels: 2, bitrate: 16000, application: .voice)
         try encoder.setForcedChannels(2)

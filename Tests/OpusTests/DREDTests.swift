@@ -24,6 +24,20 @@ final class DREDTests: XCTestCase {
         try compareRedundancyPayloads(longFrames: false)
     }
 
+    func testDelayedRedundancyUsesOldestCompleteVoiceWindow() throws {
+        var encoder = try RedundancyEncoder.initial.get()
+        encoder.length = encoder.latents.count
+        encoder.latentOffset = 1
+        XCTAssertTrue(encoder.payload(chunks: 6, capacity: 96, q0: 6, delta: 3).isEmpty)
+        XCTAssertEqual(encoder.lastExtra, 50)
+
+        // Voice resumes while the oldest complete 40 ms window still contains speech.
+        encoder.activity[0] = 1
+        encoder.activity[encoder.activity.count - 1] = 1
+        XCTAssertFalse(encoder.payload(chunks: 6, capacity: 96, q0: 6, delta: 3).isEmpty)
+        XCTAssertEqual(encoder.lastExtra, 0)
+    }
+
     func testLongRedundancyEncoderFrames() throws {
         try compareRedundancyPayloads(longFrames: true)
     }
