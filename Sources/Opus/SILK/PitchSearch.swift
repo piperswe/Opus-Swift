@@ -9,7 +9,7 @@ enum SILKPitchSearch {
         var correlation: Float = 0
     }
 
-    private static func halfRate(_ input: [Int]) -> [Int] {
+    static func halfRate(_ input: [Int]) -> [Int] {
         var even = 0, odd = 0
         return stride(from: 0, to: input.count, by: 2).map { i in
             let a = input[i] << 10, b = input[i+1] << 10
@@ -22,7 +22,7 @@ enum SILKPitchSearch {
         }
     }
 
-    private static func twoThirdsRate(_ input: [Int]) -> [Int] {
+    static func twoThirdsRate(_ input: [Int]) -> [Int] {
         var a = 0, b = 0, filtered = [0,0,0,0]
         for sample in input {
             let value = a+(sample << 8)

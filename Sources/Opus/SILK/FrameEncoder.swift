@@ -421,14 +421,23 @@ struct SILKFrameEncoder: Sendable {
             let tilt = activityResults[ch].tilt
             if active[ch] && !reset {
                 let order = min(rate == 16 ? 16 : 10,[6,8,6,8,10,10,12,12,16,16,16][complexity])
+                let firstQ16 = [52429,49807,52429,49807,48497,48497,47186,47186,45875,45875,45875][complexity]
+                let level = [0,1,0,1,1,1,1,1,2,2,2][complexity]
+                #if FixedPoint
+                var thresholdQ13 = 4915-32*order+((-209714*activityLevels[ch]) >> 16)
+                if pitchHistory[ch].correlation > 0 { thresholdQ13 -= 1228 }
+                thresholdQ13 += (-1637*tilt) >> 16
+                let search = SILKFixedPitchSearch.search(fixedPitch.residual, rate: rate, blocks: blocks, complexity: level,
+                                                         previousLag: pitchHistory[ch].lag, previousCorrelationQ15: Int(pitchHistory[ch].correlation*32768),
+                                                         firstThresholdQ16: firstQ16, finalThresholdQ13: thresholdQ13)
+                #else
                 var threshold = 0.6-Float(order)*0.004-0.1*Float(activityLevels[ch])/256
                 if pitchHistory[ch].correlation > 0 { threshold -= 0.15 }
                 threshold -= 0.1*Float(tilt)/32768
-                let firstQ16 = [52429,49807,52429,49807,48497,48497,47186,47186,45875,45875,45875][complexity]
-                let level = [0,1,0,1,1,1,1,1,2,2,2][complexity]
                 let search = SILKPitchSearch.search(pitch.residual, rate: rate, blocks: blocks, complexity: level,
                                                     previousLag: pitchHistory[ch].lag, previousCorrelation: pitchHistory[ch].correlation,
                                                     firstThreshold: Float(firstQ16)/65536, finalThreshold: threshold)
+                #endif
                 if search.correlation > 0 {
                     let ltp = SILKLongTermPrediction.analyze(pitch.residual, rate: rate, lags: search.lags, previousLogGain: pitchHistory[ch].logGain)
                     let snr = SILKNoiseGains.targetSNR(rate: rate, bitrate: rates[ch], blocks: blocks)
