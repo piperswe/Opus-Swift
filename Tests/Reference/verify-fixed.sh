@@ -29,6 +29,12 @@ for name in transient resolution dynalloc vbr stereo-allocation pvq pitch silk-p
     "$tmp/$name" > "$tmp/$name.txt"
     cmp "Tests/OpusTests/Fixtures/fixed-$name.txt" "$tmp/$name.txt"
 done
+"${CC:-clang}" -O2 -ffp-contract=off -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/include" -I"$ref/celt" -I"$ref/silk" Tests/Reference/tonality.c "$ref/.libs/libopus.a" -lm -o "$tmp/tonality"
+"$tmp/tonality" > "$tmp/tonality.txt"
+"$tmp/tonality" --lookahead > "$tmp/tonality-lookahead.txt"
+for name in tonality tonality-lookahead; do
+    python3 Tests/Reference/compare-analysis.py "Tests/OpusTests/Fixtures/fixed-$name.txt" "$tmp/$name.txt"
+done
 "$tmp/transforms" > "$tmp/hashes"
 cmp Tests/OpusTests/Fixtures/fixed-transforms.txt "$tmp/hashes"
 "${CC:-clang}" -O2 -DCUSTOM_MODES -I"$ref/include" Tests/Reference/custom-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/custom"

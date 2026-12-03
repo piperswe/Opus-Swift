@@ -3,8 +3,14 @@ import XCTest
 @testable import Opus
 
 final class TonalityTests: XCTestCase {
+    #if FixedPoint
+    private let fixture = "fixed-tonality"
+    #else
+    private let fixture = "tonality"
+    #endif
+
     func testOverlappingAnalysisWindows() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "tonality-lookahead",withExtension: "txt",subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture+"-lookahead",withExtension: "txt",subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(rows.count,140)
         var seed: UInt32 = 42, pcm = [Float]()
@@ -34,7 +40,7 @@ final class TonalityTests: XCTestCase {
     }
 
     func testScalarMusicProbabilityAndBandwidth() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "tonality", withExtension: "txt", subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture, withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(rows.count, 600)
         var analysis = TonalityAnalysis(), seed: UInt32 = 42, offset = 0

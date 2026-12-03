@@ -81,18 +81,7 @@ cmp Tests/OpusTests/Fixtures/encoder-modes.txt "$tmp/encoder-modes.txt"
 "$tmp/tonality" > "$tmp/tonality.txt"
 "$tmp/tonality" --lookahead > "$tmp/tonality-lookahead.txt"
 for name in tonality tonality-lookahead; do
-python3 - "Tests/OpusTests/Fixtures/$name.txt" "$tmp/$name.txt" <<'PYTHON'
-import math
-import sys
-from pathlib import Path
-reference, actual = (Path(path).read_text().splitlines() for path in sys.argv[1:])
-if len(reference) != len(actual):
-    raise SystemExit("Tonality reference frame count differs")
-for i, (left, right) in enumerate(zip(reference, actual)):
-    a, b = left.split(), right.split()
-    if len(a) != len(b) or any(not math.isclose(float(x), float(y), abs_tol=5e-5) for x, y in zip(a, b)):
-        raise SystemExit(f"Tonality reference differs at row {i+1}: {left} / {right}")
-PYTHON
+    python3 Tests/Reference/compare-analysis.py "Tests/OpusTests/Fixtures/$name.txt" "$tmp/$name.txt"
 done
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/minimum-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/minimum-packets"
 "$tmp/minimum-packets" > "$tmp/minimum-packets.txt"
