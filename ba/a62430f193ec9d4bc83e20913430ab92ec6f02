@@ -1,0 +1,35 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_cb3337c844ef9a 40
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_cb3337c844ef9a 37
+Tests/Reference/compare-tools.py
+  s_321ba37b581bb5::t_0c3a5bd4d3f987 105-139
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_cb3337c844ef9a 156
+Native/Sources/CExports/Information.swift
+  s_321ba37b581bb5::t_c4b0f813ff0982 1,5
+Sources/Opus/Packet.swift
+  s_321ba37b581bb5::t_a9821efe42c866 4,7-20
+Sources/opus_demo/DemoArguments.swift
+  s_321ba37b581bb5::t_64bf06239a721b 1-53
+Sources/opus_demo/main.swift
+  s_321ba37b581bb5::t_8748cb22e8b208 8-22,41,47,67,76,78,82-97,102-106,109-115,119-121,127-130,137,139,142-143,152-156,159-164,166,169,181-190,204-205,217,231,233-234,236,243-246,249-250,254-256,262-263,269,300-302,305,307,309-310,317-318,320,337
+Tests/Reference/check-vectors.py
+  s_321ba37b581bb5::t_473e6f64a36fbd 5,27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "baa62430f193ec9d4bc83e20913430ab92ec6f02",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
