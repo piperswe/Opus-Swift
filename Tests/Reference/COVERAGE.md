@@ -87,7 +87,7 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `encoder-modes.c` records the first-frame TOC configuration and channel flag for 660 combinations of all five sample rates, mono and stereo, three applications, voice and music signals, and eleven bitrates at complexity 5. `EncoderModeTests` replays the 20 ms CBR encodes against this fixture.
 
-`surround-analysis.c` compares the 21-band masking analysis for three through eight channels at all five API rates across nine consecutive packet durations. `surround-packets.c` compares lengths, packet fingerprints and final ranges for 480 CBR and VBR packets in the six surround layouts at 48 kHz across the 2.5, 5, 10 and 20 ms durations. The Native surround client also copies a running encoder before encoding and resetting the original.
+`surround-analysis.c` compares the 21-band masking analysis for three through eight channels at all five API rates across nine consecutive packet durations. `surround-packets.c` compares lengths, packet fingerprints and final ranges for 480 CBR and VBR packets in the six surround layouts at 48 kHz across the 2.5, 5, 10 and 20 ms durations. Both arithmetic configurations compare the complete bytes and entropy range of every surround packet through the public C API. The fixed-point fixture also checks all Q10 masking bits at all five sample rates. The Native surround client also copies a running encoder before encoding and resetting the original.
 
 ## Custom modes and fixed-point fixtures
 

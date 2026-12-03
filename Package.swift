@@ -17,7 +17,7 @@ let package = Package(
     ],
     traits: [
         .trait(name: "LossGen", description: "Enable the neural packet loss simulator in opus_demo"),
-        .trait(name: "FixedPoint", description: "Use fixed-point CELT transforms and band synthesis"),
+        .trait(name: "FixedPoint", description: "Use fixed-point CELT and SILK arithmetic"),
         .trait(name: "CustomModes", description: "Support custom CELT sample rates and transform sizes"),
         .trait(name: "DeepPLC", description: "Enable neural packet-loss concealment"),
         .trait(name: "DRED", description: "Encode and decode deep redundancy", enabledTraits: ["DeepPLC"]),

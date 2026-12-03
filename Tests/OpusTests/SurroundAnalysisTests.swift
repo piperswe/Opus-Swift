@@ -3,9 +3,13 @@ import XCTest
 @testable import Opus
 
 final class SurroundAnalysisTests: XCTestCase {
-    #if !FixedPoint
+    #if FixedPoint
+    let prefix = "fixed-", scale: Float = 1024
+    #else
+    let prefix = "", scale: Float = 256
+    #endif
     func testMaskingAcrossLayoutsAndFrameDurations() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "surround-analysis",withExtension: "txt",subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: prefix+"surround-analysis",withExtension: "txt",subdirectory: "Fixtures"))
         let expected = try String(contentsOf: url,encoding: .utf8)
         var result = ""
         for channels in 3...8 {
@@ -20,8 +24,8 @@ final class SurroundAnalysisTests: XCTestCase {
                     }
                     for channel in analysis.measure(pcm,rate: rate) {
                         for mask in channel {
-                            let q8 = Int32((mask*256).rounded(.toNearestOrEven))
-                            hash = (hash ^ UInt32(bitPattern: q8)) &* 16777619
+                            let quantized = Int32((mask*scale).rounded(.toNearestOrEven))
+                            hash = (hash ^ UInt32(bitPattern: quantized)) &* 16777619
                         }
                     }
                 }
@@ -31,7 +35,7 @@ final class SurroundAnalysisTests: XCTestCase {
         XCTAssertEqual(result,expected)
     }
     func testSurroundEncoderAgainstScalarReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "surround-packets",withExtension: "txt",subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: prefix+"surround-packets",withExtension: "txt",subdirectory: "Fixtures"))
         let expected = try String(contentsOf: url,encoding: .utf8)
         var result = ""
         for channels in 3...8 {
@@ -56,5 +60,4 @@ final class SurroundAnalysisTests: XCTestCase {
         }
         XCTAssertEqual(result,expected)
     }
-    #endif
 }

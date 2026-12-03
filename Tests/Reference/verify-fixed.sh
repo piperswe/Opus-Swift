@@ -59,6 +59,7 @@ for spec in restricted-lowdelay:96000:lowdelay-cbr voip:20000:voip-cbr audio:320
     cmp "$tmp/demo.bit" "Tests/OpusTests/Fixtures/fixed-$fixture.bit"
 done
 cmp "$ref/../modes.bit" Tests/OpusTests/Fixtures/fixed-forced-modes.bit
+Tests/Reference/verify-surround.sh "$ref" "$tmp" fixed- "${@:4}"
 if [[ $# -ge 4 ]]; then
     Tests/Reference/cross-decode.sh "$ref" "$2" "$4" "$tmp" fixed-
     cmp "$tmp/c-modes.bit" "$tmp/swift-modes.bit"

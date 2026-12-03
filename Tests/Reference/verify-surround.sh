@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ref=${1:?missing reference directory}
+tmp=${2:?missing output directory}
+prefix=${3:-}
+"${CC:-clang}" -O2 -ffp-contract=off -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/include" -I"$ref/celt" -I"$ref/silk" Tests/Reference/surround-analysis.c "$ref/.libs/libopus.a" -lm -o "$tmp/surround-analysis"
+"$tmp/surround-analysis" > "$tmp/surround-analysis.txt"
+cmp "Tests/OpusTests/Fixtures/${prefix}surround-analysis.txt" "$tmp/surround-analysis.txt"
+"${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/surround-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/surround-packets"
+"$tmp/surround-packets" > "$tmp/surround-packets.txt"
+cmp "Tests/OpusTests/Fixtures/${prefix}surround-packets.txt" "$tmp/surround-packets.txt"
+if [[ $# -ge 4 ]]; then
+    native=$4
+    "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/surround-packets.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-surround"
+    "$tmp/surround-packets" --packets > "$tmp/reference-surround.bit"
+    "$tmp/swift-surround" --packets > "$tmp/swift-surround.bit"
+    cmp "$tmp/reference-surround.bit" "$tmp/swift-surround.bit"
+fi

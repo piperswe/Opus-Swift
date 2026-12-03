@@ -229,7 +229,7 @@ extension MultistreamEncoder {
         for i in encoders.indices { encoders[i].save(to: words+Self.encoderOffset(i)) }
         if let analysis {
             let samples = analysis.overlap.flatMap { $0 } + analysis.emphasis
-            (words+Self.encoderOffset(encoders.count)).update(from: samples.map(\.bitPattern),count: samples.count)
+            (words+Self.encoderOffset(encoders.count)).update(from: samples.map(CELTGeometry.signalWord),count: samples.count)
         }
     }
 
@@ -243,8 +243,8 @@ extension MultistreamEncoder {
         if layout.surround {
             let base = words+Self.encoderOffset(layout.streams), channels = layout.mapping.count
             for ch in 0..<channels {
-                analysis!.overlap[ch] = (0..<120).map { Float(bitPattern: base[ch*120+$0]) }
-                analysis!.emphasis[ch] = Float(bitPattern: base[120*channels+ch])
+                analysis!.overlap[ch] = (0..<120).map { CELTGeometry.storedSignal(base[ch*120+$0]) }
+                analysis!.emphasis[ch] = CELTGeometry.storedSignal(base[120*channels+ch])
             }
         }
         if words[7] != 0 { try setRateControl(words[7] == 1 ? .automatic : .maximum) }
