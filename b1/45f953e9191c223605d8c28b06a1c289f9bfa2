@@ -1,0 +1,45 @@
+Sources/Opus/SILK/FixedNoiseShape.swift
+  s_321ba37b581bb5::t_f73c0ac2566c0f 1-190
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_5ca88cacc67172 100,186,194,211-218,482-489,492,495-496,498
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_a2cafa7bf2b73e 68-71,84-93
+Sources/Opus/SILK/NoiseQuantizer.swift
+  s_321ba37b581bb5::t_56cdebb23d3891 124
+Tests/OpusTests/FixedNoiseShapingTests.swift
+  s_321ba37b581bb5::t_58d65ad2446c4b 1-53
+Tests/OpusTests/Fixtures/fixed-silk-shaping.txt
+  s_321ba37b581bb5::t_495e711a2bf284 1-660
+Tests/Reference/fixed-silk-shaping.c
+  s_321ba37b581bb5::t_adfbaa73e29f80 1-60
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_77f85c5fa098ce 27
+Tests/Reference/COVERAGE.md
+  s_9687fc483e732e::t_f5d62374a00921 124-125
+Tests/Reference/encoder-parity.py
+  s_9687fc483e732e::t_cf373359672ca6 12,59-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b145f953e9191c223605d8c28b06a1c289f9bfa2",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_9687fc483e732e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c51-18f4-73c3-9156-3155932108d5",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
