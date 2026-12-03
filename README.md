@@ -21,7 +21,7 @@ The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 
 - [x] Map all 16 upstream test programs and all seven encoder regression cases to their Swift counterparts. [Case-level coverage map](Tests/Reference/COVERAGE.md#upstream-cases)
 - [ ] Complete exact input parity for the upstream tests. The Swift padding test covers size boundaries, the surround rate-change regression uses different three-channel PCM, and the encoder and decoder test groups start independent random sequences. [Case details](Tests/Reference/COVERAGE.md#upstream-cases)
 - [x] Pass both hosted Linux x86-64 conformance jobs. Each compares all 120 decoder-vector cases and checks encoder packets and final entropy ranges against the pinned scalar release. [Floating-point job](https://github.com/piperswe/Opus-Swift/actions/runs/47148232647/job/144402121511) · [Fixed-point job](https://github.com/piperswe/Opus-Swift/actions/runs/47148232647/job/144402120709)
-- [ ] Pass the hosted Apple release tests, downstream client build, optional feature tests, and builds for the iOS, tvOS, watchOS and visionOS simulators.
+- [x] Pass the hosted Apple release tests, downstream client build, optional feature tests, and builds for the iOS, tvOS, watchOS and visionOS simulators. [Apple job](https://github.com/piperswe/Opus-Swift/actions/runs/47148232647/job/144402121795)
 - [ ] Run the complete acceptance command on the release candidate, including macOS and Linux, all 120 decoder-vector cases per arithmetic configuration, simulator builds, the downstream client, C callers, feature configurations and CLI comparisons.
 
 ### Published milestones
