@@ -534,9 +534,9 @@ extension OpusEncoder {
 
     @_spi(CCompatibility) public static var storageWords: Int {
         #if DRED
-        return (2*SILKResampler.encoderStorageWords+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
+        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
         #else
-        return (2*SILKResampler.encoderStorageWords+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
+        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
         #endif
     }
 
@@ -558,6 +558,7 @@ extension OpusEncoder {
         data += prefilter.archive()
         data += [UInt32(speech.internalRate),UInt32(speech.inputChannels)]
         for sampler in speech.resamplers { data += sampler.encoderState() }
+        for detector in speech.activity { data += detector.state() }
         data += speech.memory.flatMap { $0 }.map(\.bitPattern)
         data += speech.gainIndex.map(UInt32.init)
         data += delay.map(\.bitPattern)
@@ -609,6 +610,10 @@ extension OpusEncoder {
         for channel in speech.resamplers.indices {
             speech.resamplers[channel].restoreEncoderState(words+cursor)
             cursor += SILKResampler.encoderStorageWords
+        }
+        for channel in speech.activity.indices {
+            speech.activity[channel].restore(words+cursor)
+            cursor += SILKVoiceActivity.storageWords
         }
         speech.memory = [floats(16),floats(16)]
         speech.gainIndex = [Int(words[cursor]),Int(words[cursor+1])]; cursor += 2

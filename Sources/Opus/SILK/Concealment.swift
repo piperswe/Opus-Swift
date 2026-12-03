@@ -17,7 +17,7 @@ struct SILKConcealment {
             return value
         }
     }
-    private static func sqrtApprox(_ x: Int) -> Int {
+    static func sqrtApprox(_ x: Int) -> Int {
         guard x > 0 else { return 0 }
         let bits = UInt32(clamping: x), zeros = bits.leadingZeroBitCount
         let frac = Int((bits << zeros) >> 24) & 127

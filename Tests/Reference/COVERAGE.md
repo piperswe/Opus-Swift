@@ -57,9 +57,11 @@ The separate encoder regression cases in `tests/opus_encode_regressions.c` still
 
 `verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.
 
-## SILK encoder resampling
+## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.
+
+`voice-activity.c` fingerprints speech activity, spectral tilt and all four band quality scores across 1,200 successive frames for each SILK rate and duration. `VoiceActivityTests` compares all six runs against the scalar reference.
 
 ## Neural fixtures
 

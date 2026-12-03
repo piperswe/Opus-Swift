@@ -7,6 +7,7 @@ struct SILKFrameEncoder: Sendable {
     var gainIndex = [10,10]
     var previousMid = [Float]()
     var resamplers = [SILKResampler(), SILKResampler()]
+    var activity = [SILKVoiceActivity(), SILKVoiceActivity()]
     var internalRate = 0
     var inputChannels = 0
 
@@ -114,7 +115,9 @@ struct SILKFrameEncoder: Sendable {
                 signals[1][i] = Float((left-right+1) >> 1)
             }
         }
-        var active = signals.map { $0.contains { abs($0)>1 } }
+        var active = signals.indices.map { ch in
+            activity[ch].analyze(signals[ch].map(Int.init),rate: rate).activity >= 13
+        }
         let midOnly = channels == 2 && (!active[1] || budget*8 < count*3)
         if midOnly { active[1] = false }
         var coder = RangeEncoder(capacity: capacity)
