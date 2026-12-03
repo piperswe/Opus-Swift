@@ -15,6 +15,8 @@ flags=(-O2 -ffp-contract=off -DDISABLE_NEON -U__SSE2__ -U__AVX__ -DHAVE_CONFIG_H
 "$cc" "${flags[@]}" Tests/Reference/dred-encoder-fixture.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/extension-encoder"
 "$tmp/extension-encoder" > "$tmp/redundancy.bit"
 cmp Tests/OpusTests/Fixtures/redundancy.bit "$tmp/redundancy.bit"
+"$tmp/extension-encoder" --long > "$tmp/redundancy-long.bit"
+cmp Tests/OpusTests/Fixtures/redundancy-long.bit "$tmp/redundancy-long.bit"
 "$cc" "${flags[@]}" Tests/Reference/dred-duration.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/duration-ref"
 "$cc" -I"$ref/include" Tests/Reference/dred-duration.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/duration-swift"
 "$tmp/duration-ref" > "$tmp/duration-ref.bit"

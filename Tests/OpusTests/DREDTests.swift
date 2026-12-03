@@ -21,18 +21,29 @@ final class DREDTests: XCTestCase {
     }
 
     func testRedundancyEncoderParity() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "redundancy",withExtension: "bit",subdirectory: "Fixtures"))
+        try compareRedundancyPayloads(longFrames: false)
+    }
+
+    func testLongRedundancyEncoderFrames() throws {
+        try compareRedundancyPayloads(longFrames: true)
+    }
+
+    private func compareRedundancyPayloads(longFrames: Bool) throws {
+        let name = longFrames ? "redundancy-long" : "redundancy"
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name,withExtension: "bit",subdirectory: "Fixtures"))
         let fixture = Array(try Data(contentsOf: url))
         var cursor = 0
         for rate in [8000,12000,16000,24000,48000] {
             for channels in 1...2 {
                 var encoder = try RedundancyEncoder.initial.get()
-                let length = rate/50*channels
+                var position = 0
                 for frame in 0..<12 {
-                    let pcm = (length*frame..<length*(frame+1)).map { n -> Float in
+                    let length = rate/50*channels*(longFrames ? 2 + frame%2 : 1)
+                    let pcm = (position..<position+length).map { n -> Float in
                         let sample = (n%317-158)*65 + (n%161-80)*32
                         return Float(sample)/32768
                     }
+                    position += length
                     try encoder.process(pcm,rate: rate,channels: channels,delay: 0,active: true)
                     let payload = encoder.payload(chunks: 6,capacity: 96,q0: 6,delta: 3)
                     let count = Int(fixture[cursor]); cursor += 1

@@ -34,37 +34,44 @@ struct RedundancyEncoder: Sendable {
         frameOffset = Int(floor(Double(60+delay*16000/rate-fill)/40))
         latentOffset = 0
         var pos = 0
-        for i in 0..<pcm.count/channels {
-            let mix = channels == 1 ? pcm[i] : 0.5*(pcm[2*i]+pcm[2*i+1])
-            let scaled = min(32767,max(-32768,(32768*Float(up)*mix).rounded(.toNearestOrEven)))
-            for phase in 0..<up {
-                var x = phase == 0 ? scaled : 0
-                if rate != 16000 {
-                    let (b0,b,a) = DREDResampling.filters[rate == 8000 ? 2 : (rate == 12000 ? 1 : 0)]
-                    let y = x*b0+filter[0]
-                    for k in 0..<8 { filter[k] = filter[k+1]+b[k]*x-a[k]*y }
-                    x = y
-                }
-                if pos.isMultiple(of: down) {
-                    input[fill] = x; fill += 1
-                    if fill == 320 {
-                        let first = try analysis.analyze(Array(input.prefix(160))).prefix(20)
-                        let second = try analysis.analyze(Array(input.suffix(160))).prefix(20)
-                        var features = dense(Array(first+second)).map(NeuralLayer.tanh)
-                        for stage in 0..<5 {
-                            gru[stage].update(&memory[stage],input: features)
-                            features += memory[stage]
-                            let old = history[stage].prefix(features.count)
-                            history[stage] = Array(history[stage].dropFirst(features.count))+features
-                            features += conv[stage](Array(old)+features).map(NeuralLayer.tanh)
-                        }
-                        latents.removeLast(); latents.insert(Array(latent(features).prefix(21)),at: 0)
-                        states.removeLast(); states.insert(Array(state(hidden(features).map(NeuralLayer.tanh)).prefix(19)),at: 0)
-                        length = min(52,length+1); fill = 0
-                        if frameOffset < 6 { frameOffset += 8 } else { latentOffset += 1 }
+        let frames = pcm.count/channels
+        let blockSize = rate/50
+        // dred_compute_latents advances the source pointer by one sample per frame
+        // after each 20 ms block, including for interleaved stereo input.
+        for start in stride(from: 0, to: frames, by: blockSize) {
+            let count = min(blockSize,frames-start)
+            for index in stride(from: start, to: start+count*channels, by: channels) {
+                let mix = channels == 1 ? pcm[index] : 0.5*(pcm[index]+pcm[index+1])
+                let scaled = min(32767,max(-32768,(32768*Float(up)*mix).rounded(.toNearestOrEven)))
+                for phase in 0..<up {
+                    var x = phase == 0 ? scaled : 0
+                    if rate != 16000 {
+                        let (b0,b,a) = DREDResampling.filters[rate == 8000 ? 2 : (rate == 12000 ? 1 : 0)]
+                        let y = x*b0+filter[0]
+                        for k in 0..<8 { filter[k] = filter[k+1]+b[k]*x-a[k]*y }
+                        x = y
                     }
+                    if pos.isMultiple(of: down) {
+                        input[fill] = x; fill += 1
+                        if fill == 320 {
+                            let first = try analysis.analyze(Array(input.prefix(160))).prefix(20)
+                            let second = try analysis.analyze(Array(input.suffix(160))).prefix(20)
+                            var features = dense(Array(first+second)).map(NeuralLayer.tanh)
+                            for stage in 0..<5 {
+                                gru[stage].update(&memory[stage],input: features)
+                                features += memory[stage]
+                                let old = history[stage].prefix(features.count)
+                                history[stage] = Array(history[stage].dropFirst(features.count))+features
+                                features += conv[stage](Array(old)+features).map(NeuralLayer.tanh)
+                            }
+                            latents.removeLast(); latents.insert(Array(latent(features).prefix(21)),at: 0)
+                            states.removeLast(); states.insert(Array(state(hidden(features).map(NeuralLayer.tanh)).prefix(19)),at: 0)
+                            length = min(52,length+1); fill = 0
+                            if frameOffset < 6 { frameOffset += 8 } else { latentOffset += 1 }
+                        }
+                    }
+                    pos += 1
                 }
-                pos += 1
             }
         }
         let ticks = pcm.count/channels*400/rate

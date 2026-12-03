@@ -88,6 +88,8 @@ The DRED settings driver links the scalar neural kernels explicitly. Both macOS 
 
 The first five DRED settings match for all 11,102 packets and final ranges. These include the 8 kHz mono, 64 kbit/s, 5 ms CELT packet at sample 5960 and the change to 60 ms SILK with prediction disabled. The independent `silence-transition.c` corpus compares 300 packets and ranges across four transitions from silence to seeded noise in each arithmetic configuration. The `--reduced-dependency` speech corpus checks all 192 packets while enabling and disabling prediction in mono and stereo under CBR and VBR. The C client also copies the live encoder before each of those frames. The full 200-setting fingerprints track the input controls. Packet and final-range comparisons for the dedicated DRED corpus are described below.
 
+The `--long` option of `dred-encoder-fixture.c` alternates 40 and 60 ms frames across all five API rates in mono and stereo. The release reads interleaved stereo in 20 ms blocks and advances the source pointer by the per-channel sample count after each block. All 120 extension payloads match. The fixture SHA-256 is `9ef82151ae6f90504cd843dc56cfff094f04e62b16f0e2765d1c4d6bff2c6cf8`.
+
 The 16 kHz mono `dred-duration.c` client encodes 48 packets, disables redundancy for four packets, copies the disabled encoder to caller-owned storage, resumes redundancy and later toggles it between two frames. Both Swift and `OpusC` match all packet bytes and final ranges from the scalar floating-point release. The fixture SHA-256 is `143814d0211717a15ac89e343a78d258e8e36504ec6c275c12eb8cf1642dbf6e`.
 
 ### Expanded encoder packet comparison
