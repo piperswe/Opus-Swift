@@ -113,6 +113,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 The fixed-point CELT packet checks exercise 48 kHz mono and stereo at 96 kbit/s. The 19,512-packet CBR, constrained-VBR and VBR matrix compares all four frame sizes at complexities 0, 5, and 10, including the final range of each packet. `fixed-pitch.c` also compares the whitened pitch signal, both pitch searches, and the octave-corrected gain on 384 standard and custom frames.
 
+`check-fixed-loss.py` compares every 48 kHz PCM sample from both decoders on 32 CELT streams, including isolated losses, consecutive losses, the transition from pitch to noise concealment, and return to received packets.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

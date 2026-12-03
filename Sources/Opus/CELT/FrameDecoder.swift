@@ -48,12 +48,9 @@ struct CombFilter: Equatable {
     }
     #endif
 
-    func transition(to next: Self, input: [Float], at i: Int, fraction: Float, sign: Float) -> Float {
+    func transition(to next: Self, input: [CELTSignal], at i: Int, fraction: Float, sign: Float) -> CELTSignal {
         #if FixedPoint
-        let y = fixedSample(to: next,at: i,fraction: Int(fraction*32768),sign: sign < 0 ? -1 : 1) {
-            CELTGeometry.signalQ12(input[$0])
-        }
-        return Float(y)/4096
+        return fixedSample(to: next,at: i,fraction: Int(fraction*32768),sign: sign < 0 ? -1 : 1) { input[$0] }
         #else
         if self == next || fraction == 1 {
             return next.accumulate(input[i], from: input, at: i, weight: sign)
@@ -69,13 +66,13 @@ struct CELTFrameDecoder {
     private var energies = [Float](repeating: 0, count: 42)
     private var previous = [Float](repeating: -28, count: 42)
     private var prior = [Float](repeating: -28, count: 42)
-    private var overlap = Array(repeating: [Float](repeating: 0, count: 60), count: 2)
-    private var history = Array(repeating: [Float](repeating: 0, count: 2048), count: 2)
+    private var overlap = Array(repeating: [CELTSignal](repeating: 0, count: 60), count: 2)
+    private var history = Array(repeating: [CELTSignal](repeating: 0, count: 2048), count: 2)
     private var emphasis = CELTEmphasis()
     private var filter = CombFilter.off, oldFilter = CombFilter.off
     private var lossDuration = 0, lastPitch = 0
     private var skipPitch = true
-    private var plcFilter = Array(repeating: [Float](repeating: 0,count: 24),count: 2)
+    private var plcFilter = Array(repeating: [CELTSignal](repeating: 0,count: 24),count: 2)
     private var background = [Float](repeating: 0,count: 42)
     var phaseInversionDisabled = false
     var pitch: Int { filter.period }
@@ -129,7 +126,11 @@ struct CELTFrameDecoder {
                 for i in bands {
                     let k = ch*geometry.bands+i, e = energies[k]
                     if e < max(previous[k],prior[k]) {
+                        #if FixedPoint
+                        let slope = max(previous[k]-e,Float(Int((prior[k]-e)*1024) >> 1)/1024)
+                        #else
                         let slope = max(previous[k]-e,0.5*(prior[k]-e))
+                        #endif
                         energies[k] = max(-20,e-max(0,(1+missing)*slope))
                     } else { energies[k] = min(e,previous[k],prior[k]) }
                     energies[k] -= lm == 0 ? 1.5 : (lm == 1 ? 0.5 : 0)
@@ -282,28 +283,32 @@ struct CELTFrameDecoder {
                 }
             }
         }
+        #if FixedPoint
+        var bins = Array(repeating: [Int](repeating: 0,count: n),count: c)
+        #else
+        var bins = spectrum
+        #endif
         for ch in 0..<c {
             for i in bands {
                 if silence { energies[ch*geometry.bands+i] = -28 }
                 #if FixedPoint
                 let log = energies[ch*geometry.bands+i]+Self.means[i]
                 for j in edges[i]*m..<edges[i+1]*m {
-                    spectrum[ch][j] = silence || j >= n/downsample ? 0 : CELTFixedMath.gain(spectrum[ch][j],logEnergy: log)
+                    bins[ch][j] = silence || j >= n/downsample ? 0 : CELTFixedMath.gain(spectrum[ch][j],logEnergy: log)
                 }
                 #else
                 let gain = CELTMath.exp2(min(32, energies[ch*geometry.bands+i] + Self.means[i]))
-                for j in edges[i]*m..<edges[i+1]*m { spectrum[ch][j] = silence || j >= n/downsample ? 0 : spectrum[ch][j]*gain }
+                for j in edges[i]*m..<edges[i+1]*m { bins[ch][j] = silence || j >= n/downsample ? 0 : spectrum[ch][j]*gain }
                 #endif
             }
         }
-        if c == 1 && channels == 2 { spectrum.append(spectrum[0]) }
+        if c == 1 && channels == 2 { bins.append(bins[0]) }
         if c == 2 && channels == 1 {
             for i in 0..<n {
                 #if FixedPoint
-                let left = CELTGeometry.signalQ12(spectrum[0][i]), right = CELTGeometry.signalQ12(spectrum[1][i])
-                spectrum[0][i] = Float((left >> 1)+(right >> 1))/4096
+                bins[0][i] = (bins[0][i] >> 1)+(bins[1][i] >> 1)
                 #else
-                spectrum[0][i] = 0.5 * (spectrum[0][i] + spectrum[1][i])
+                bins[0][i] = 0.5 * (bins[0][i] + bins[1][i])
                 #endif
             }
         }
@@ -311,7 +316,7 @@ struct CELTFrameDecoder {
         for ch in 0..<channels {
             var signal = history[ch]
             for block in 0..<blocks {
-                let input = stride(from: block, to: n, by: blocks).map { spectrum[ch][$0] }
+                let input = stride(from: block, to: n, by: blocks).map { bins[ch][$0] }
                 let output = geometry.backward(input,level: transient ? 0 : lm,previous: overlap[ch])
                 signal += output.prefix(n/blocks)
                 overlap[ch] = Array(output.suffix(geometry.window.count/2))
@@ -334,7 +339,12 @@ struct CELTFrameDecoder {
         for ch in 0..<2 {
             for i in 0..<geometry.bands where !bands.contains(i) { energies[geometry.bands*ch+i] = 0; previous[geometry.bands*ch+i] = -28; prior[geometry.bands*ch+i] = -28 }
         }
-        for k in energies.indices { background[k] = min(background[k]+Float(min(160,lossDuration+m))*0.001,energies[k]) }
+        #if FixedPoint
+        let increase = Float(min(160,lossDuration+m))/1024
+        #else
+        let increase = Float(min(160,lossDuration+m))*0.001
+        #endif
+        for k in energies.indices { background[k] = min(background[k]+increase,energies[k]) }
         lossDuration = 0
         finalRange = coder.range
         return pcm
@@ -347,15 +357,17 @@ extension CELTFrameDecoder {
     static let stateWordCount = 3*42 + 2*60 + 2*2048 + 2 + 6 + 2 + 3 + 48 + 42
 
     func writeState(into words: inout [UInt32]) {
-        for array in [energies, previous, prior, overlap[0], overlap[1], history[0], history[1]] {
+        for array in [energies, previous, prior] {
             words += array.map(\.bitPattern)
         }
+        for a in overlap+history { words += a.map(CELTGeometry.signalWord) }
         words += emphasis.words
         for comb in [filter, oldFilter] {
             words += [UInt32(comb.period), comb.gain.bitPattern, UInt32(comb.tap)]
         }
         words += [finalRange, phaseInversionDisabled ? 1 : 0,UInt32(lossDuration),UInt32(lastPitch),skipPitch ? 1 : 0]
-        for a in [plcFilter[0],plcFilter[1],background] { words += a.map(\.bitPattern) }
+        for a in plcFilter { words += a.map(CELTGeometry.signalWord) }
+        words += background.map(\.bitPattern)
     }
 
     mutating func readState(from words: UnsafeBufferPointer<UInt32>, cursor: inout Int) {
@@ -363,19 +375,23 @@ extension CELTFrameDecoder {
             defer { cursor += n }
             return words[cursor..<cursor+n].map(Float.init(bitPattern:))
         }
+        func signals(_ n: Int) -> [CELTSignal] {
+            defer { cursor += n }
+            return words[cursor..<cursor+n].map(CELTGeometry.storedSignal)
+        }
         func comb() -> CombFilter {
             defer { cursor += 3 }
             return CombFilter(period: Int(words[cursor]), gain: Float(bitPattern: words[cursor+1]), tap: Int(words[cursor+2]))
         }
         energies = floats(2*geometry.bands); previous = floats(2*geometry.bands); prior = floats(2*geometry.bands)
-        overlap = [floats(geometry.window.count/2), floats(geometry.window.count/2)]
-        history = [floats(2048), floats(2048)]
+        overlap = [signals(geometry.window.count/2), signals(geometry.window.count/2)]
+        history = [signals(2048), signals(2048)]
         emphasis = CELTEmphasis(restoring: words.baseAddress!+cursor); cursor += 2
         filter = comb(); oldFilter = comb()
         finalRange = words[cursor]; phaseInversionDisabled = words[cursor+1] != 0
         lossDuration = Int(words[cursor+2]); lastPitch = Int(words[cursor+3]); skipPitch = words[cursor+4] != 0
         cursor += 5
-        plcFilter = [floats(24),floats(24)]
+        plcFilter = [signals(24),signals(24)]
         background = floats(2*geometry.bands)
     }
 }
@@ -387,13 +403,24 @@ extension CELTFrameDecoder {
         if !noise && lossDuration == 0 { lastPitch = CELTPitch.period(history.prefix(channels)) }
         var pcm = [Float](repeating: 0,count: n*channels/downsample)
         for ch in 0..<channels {
-            var signal: [Float]
+            var signal: [CELTSignal]
             if noise {
-                var spectrum = [Float](repeating: 0,count: n)
+                var spectrum = [CELTSignal](repeating: 0,count: n)
                 for band in bands {
                     let k = ch*geometry.bands+band
                     energies[k] = max(background[k],energies[k]-(lossDuration == 0 ? 1.5 : 0.5))
                     let start = geometry.edges[band]*m, end = geometry.edges[band+1]*m
+                    guard band < geometry.effective else { continue }
+                    #if FixedPoint
+                    let noise = (start..<end).map { _ -> Int in
+                        finalRange = finalRange &* 1664525 &+ 1013904223
+                        return Int(Int32(bitPattern: finalRange) >> 20)
+                    }
+                    let normalized = CELTFixedMath.normalize(noise,gain: 1,epsilon: 1)
+                    for i in start..<end where i < n/downsample {
+                        spectrum[i] = CELTFixedMath.gain(normalized[i-start],logEnergy: energies[k]+Self.means[band])
+                    }
+                    #else
                     var energy = Float(1e-15)
                     for i in start..<end {
                         finalRange = finalRange &* 1664525 &+ 1013904223
@@ -402,16 +429,30 @@ extension CELTFrameDecoder {
                     }
                     let scale = CELTMath.exp2(min(32,energies[k]+Self.means[band]))/energy.squareRoot()
                     for i in start..<end { spectrum[i] = i < n/downsample ? spectrum[i]*scale : 0 }
+                    #endif
                 }
                 signal = geometry.backward(spectrum,level: lm,previous: overlap[ch])
                 overlap[ch] = Array(signal.suffix(window.count/2))
             } else {
+                #if FixedPoint
+                if lossDuration == 0 { plcFilter[ch] = CELTFixedPitch.lossPredictor(history[ch],window: geometry.fixedWindow) }
+                signal = CELTFixedPitch.extrapolate(history[ch],period: lastPitch,count: n+window.count,
+                                                    filter: plcFilter[ch],window: geometry.fixedWindow,first: lossDuration == 0)
+                #else
                 if lossDuration == 0 { plcFilter[ch] = CELTPitch.predictor(Array(history[ch].suffix(1024)),order: 24,window: window) }
                 signal = CELTPitch.extrapolate(history[ch],period: lastPitch,count: n+window.count,filter: plcFilter[ch],first: lossDuration == 0)
+                #endif
                 let extended = history[ch] + signal
                 let base = history[ch].count+n
                 let tail = (0..<window.count).map { filter.transition(to: filter,input: extended,at: base+$0,fraction: 1,sign: -1) }
-                for i in 0..<window.count/2 { overlap[ch][i] = window[i]*tail[window.count-1-i]+window[window.count-1-i]*tail[i] }
+                for i in 0..<window.count/2 {
+                    let j = window.count-1-i
+                    #if FixedPoint
+                    overlap[ch][i] = CELTFixedMath.q15(geometry.fixedWindow[i],tail[j])+CELTFixedMath.q15(geometry.fixedWindow[j],tail[i])
+                    #else
+                    overlap[ch][i] = window[i]*tail[j]+window[j]*tail[i]
+                    #endif
+                }
             }
             history[ch] = Array((history[ch]+signal.prefix(n)).suffix(2048))
             for i in 0..<n {

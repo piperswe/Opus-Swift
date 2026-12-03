@@ -172,5 +172,71 @@ enum CELTFixedPitch {
         let scale = bestYY <= bestXY ? 32767 : fractionalDivide(bestXY,bestYY+1) >> 16
         return (max(15,2*period+offset),min(scale,chosenGain))
     }
+
+    private static func roundSignal(_ x: Int) -> Int { max(-32767,min(32767,(x+2048) >> 12)) }
+
+    static func lossPredictor(_ history: [Int], window: [Int]) -> [Int] {
+        var x = history.suffix(1024).map(roundSignal)
+        for i in window.indices {
+            x[i] = F.q15(x[i],window[i])
+            let j = x.count-1-i
+            x[j] = F.q15(x[j],window[i])
+        }
+        var filter = predictor(x,order: 24)
+        while filter.reduce(4096, { $0+abs($1) }) >= 65535 {
+            var weight = 32767
+            for i in filter.indices {
+                weight = F.q15(32440,weight)
+                filter[i] = F.q15(filter[i],weight)
+            }
+        }
+        return filter
+    }
+
+    static func extrapolate(_ history: [Int], period: Int, count: Int, filter: [Int], window: [Int], first: Bool) -> [Int] {
+        let length = min(2*period,1024)
+        let decoded = history.suffix(length+filter.count).map(roundSignal)
+        var excitation = [Int]()
+        excitation.reserveCapacity(length)
+        for i in filter.count..<decoded.count {
+            var sum = decoded[i] << 12
+            for j in filter.indices { sum += filter[j]*decoded[i-1-j] }
+            excitation.append(roundSignal(sum))
+        }
+        let peak = excitation.reduce(1) { max($0,abs($1)) }
+        let shift = max(0,2*F.integerLog(peak)-20)
+        let half = length/2
+        var e1 = 1, e2 = 1
+        for i in 0..<half {
+            let a = excitation[length-half+i], b = excitation[length-2*half+i]
+            e1 += (a*a) >> shift
+            e2 += (b*b) >> shift
+        }
+        let decay = F.squareRoot(fractionalDivide(min(e1,e2) >> 1,e2))
+        var attenuation = F.q15(first ? 32767 : 26214,decay)
+        var memory = Array(decoded.suffix(filter.count))
+        var output = [Int](), original = 0, predicted = 0
+        for i in 0..<count {
+            let j = i%period
+            if j == 0 && i > 0 { attenuation = F.q15(attenuation,decay) }
+            var signal = F.q15(attenuation,excitation[length-period+j]) << 12
+            for k in filter.indices { signal -= filter[k]*memory[memory.count-1-k] }
+            memory.append(roundSignal(signal))
+            signal = max(-300000000,min(300000000,signal))
+            output.append(signal)
+            let a = roundSignal(history[history.count-period+j]), b = roundSignal(signal)
+            original += (a*a) >> 10
+            predicted += (b*b) >> 10
+        }
+        guard original > predicted >> 2 else { return .init(repeating: 0,count: count) }
+        if original < predicted {
+            let ratio = F.squareRoot(fractionalDivide((original >> 1)+1,predicted+1))
+            for i in output.indices {
+                let gain = i < window.count ? 32767-F.q15(window[i],32767-ratio) : ratio
+                output[i] = F.q15(gain,output[i])
+            }
+        }
+        return output
+    }
 }
 #endif

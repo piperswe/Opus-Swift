@@ -1,12 +1,12 @@
 // Pitch-doubling removal and analysis comb filter from celt/pitch.c and celt_encoder.c.
 struct CELTPrefilter {
     static let storageWords = 2053
-    var history = Array(repeating: [CELTEncoderSignal](repeating: 0,count: 1024),count: 2)
+    var history = Array(repeating: [CELTSignal](repeating: 0,count: 1024),count: 2)
     var previous = CombFilter.off
     var highFrequencyAverage = 0
     var tapDecision = 0
 
-    private func periodAndGain(_ channels: [[CELTEncoderSignal]], count: Int) -> (Int,Float) {
+    private func periodAndGain(_ channels: [[CELTSignal]], count: Int) -> (Int,Float) {
         #if FixedPoint
         let x = CELTFixedPitch.downsample(channels)
         let (period,gain) = CELTFixedPitch.periodAndGain(x,count: count,previousPeriod: previous.period,
@@ -48,7 +48,7 @@ struct CELTPrefilter {
         #endif
     }
 
-    mutating func apply(_ time: inout [[CELTEncoderSignal]], geometry: CELTGeometry, enabled: Bool,
+    mutating func apply(_ time: inout [[CELTSignal]], geometry: CELTGeometry, enabled: Bool,
                         capacity: Int, loss: Int, pitchRatio: Float = 1) -> (period: Int, gainIndex: Int, tap: Int)? {
         let overlap = geometry.window.count, n = time[0].count-overlap
         let original = time.indices.map { history[$0]+time[$0].dropFirst(overlap) }
@@ -90,11 +90,7 @@ struct CELTPrefilter {
                     let i = 1024+j
                     let next = j < start ? previous : filter
                     let fraction = j < start ? 1 : geometry.combFraction(at: j-start)
-                    #if FixedPoint
-                    time[ch][overlap+j] = previous.fixedSample(to: next,at: i,fraction: Int(fraction*32768),sign: -1) { x[$0] }
-                    #else
                     time[ch][overlap+j] = previous.transition(to: next,input: x,at: i,fraction: fraction,sign: -1)
-                    #endif
                 }
             }
             history[ch] = Array(x.suffix(1024))
@@ -113,7 +109,7 @@ struct CELTPrefilter {
         previous = CombFilter(period: Int(words[0]),gain: Float(bitPattern: words[1]),tap: Int(words[2]))
         highFrequencyAverage = Int(words[3]); tapDecision = Int(words[4])
         history = (0..<2).map { ch in
-            UnsafeBufferPointer(start: words+5+1024*ch,count: 1024).map(CELTGeometry.encoderSignal)
+            UnsafeBufferPointer(start: words+5+1024*ch,count: 1024).map(CELTGeometry.storedSignal)
         }
     }
 }

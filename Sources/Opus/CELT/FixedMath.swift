@@ -125,12 +125,12 @@ enum CELTFixedMath {
         return Float(q15(root,min(threshold,amplitude) >> 1) >> shift)/16384
     }
 
-    static func gain(_ normalized: Float, logEnergy: Float) -> Float {
+    static func gain(_ normalized: Float, logEnergy: Float) -> Int {
         let q = Int(Int16(clamping: Int((normalized*16384).rounded())))
         let lg = Int(Int16(clamping: Int((logEnergy*1024).rounded()))), shift = 16-(lg >> 10)
         if shift > 31 { return 0 }
         let g = shift <= -2 ? 16384 : expFraction(lg&1023)
-        return Float((q*g) >> max(-2,shift))/4096
+        return (q*g) >> max(-2,shift)
     }
 }
 

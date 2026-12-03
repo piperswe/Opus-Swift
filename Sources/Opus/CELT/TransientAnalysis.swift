@@ -33,7 +33,7 @@ enum CELTTransientAnalysis {
         #endif
     }
 
-    static func measure(_ input: [[CELTEncoderSignal]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int, weakTransient: Bool) {
+    static func measure(_ input: [[CELTSignal]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int, weakTransient: Bool) {
         var metric = 0, selected = 0
         for (index,channel) in input.enumerated() {
             let half = channel.count/2

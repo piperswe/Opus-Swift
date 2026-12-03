@@ -2,9 +2,9 @@
 import Foundation
 
 #if FixedPoint
-typealias CELTEncoderSignal = Int   // Q12
+typealias CELTSignal = Int   // Q12
 #else
-typealias CELTEncoderSignal = Float
+typealias CELTSignal = Float
 #endif
 
 struct CELTGeometry: Sendable {
@@ -46,7 +46,7 @@ struct CELTGeometry: Sendable {
         Int(max(Double(Int32.min),min(Double(Int32.max),(Double(x)*4096).rounded())))
     }
     #endif
-    static func signalWord(_ sample: CELTEncoderSignal) -> UInt32 {
+    static func signalWord(_ sample: CELTSignal) -> UInt32 {
         #if FixedPoint
         return UInt32(bitPattern: Int32(sample))
         #else
@@ -54,7 +54,7 @@ struct CELTGeometry: Sendable {
         #endif
     }
 
-    static func encoderSignal(_ word: UInt32) -> CELTEncoderSignal {
+    static func storedSignal(_ word: UInt32) -> CELTSignal {
         #if FixedPoint
         return Int(Int32(bitPattern: word))
         #else
@@ -78,9 +78,9 @@ struct CELTGeometry: Sendable {
         return transforms[level].forward(input,window: window)
         #endif
     }
-    func backward(_ input: [Float], level: Int, previous: [Float]) -> [Float] {
+    func backward(_ input: [CELTSignal], level: Int, previous: [CELTSignal]) -> [CELTSignal] {
         #if FixedPoint
-        return fixedTransforms[level].backward(input.map(Self.signalQ12),window: fixedWindow,previous: previous.map(Self.signalQ12)).map { Float($0)/4096 }
+        return fixedTransforms[level].backward(input,window: fixedWindow,previous: previous)
         #else
         return transforms[level].backward(input,window: window,previous: previous)
         #endif
