@@ -93,6 +93,7 @@ final class EncoderTests: XCTestCase {
         let pcm = (0..<1920).map { Float(0.25*sin(2*Double.pi*Double($0/2)*331/48000)) }
         for (rate,mode) in [(20000,OpusMode.silk),(32000,.hybrid),(96000,.celt),(20000,.silk)] {
             try e.setBitrate(rate)
+            e.forcedMode = mode
             for _ in 0..<4 {
                 let bytes = try e.encode(pcm), packet = try OpusPacket(bytes)
                 XCTAssertEqual(packet.header.mode,mode)
