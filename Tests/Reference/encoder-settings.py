@@ -61,7 +61,9 @@ def compare(reference, swift):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path, help="built opus-1.5.2 directory")
-    parser.add_argument("--compare-library", type=Path, metavar="NATIVE_BIN", help="compare all packets with the Swift OpusC library")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--after-run-test1", action="store_true", help="capture the settings reached by the complete seed-42 encoder program")
+    mode.add_argument("--compare-library", type=Path, metavar="NATIVE_BIN", help="compare all packets with the Swift OpusC library")
     args = parser.parse_args()
     reference = args.reference.resolve()
     source = (reference / "tests/test_opus_encode.c").read_text()
@@ -125,7 +127,11 @@ def main():
         driver = driver.replace("int samp_count = 0;", "int samp_count = 0, recovery_draws = 0;")
         driver = driver.replace(recovery, "if (dred_amount >= frame_size) recovery_draws++;\n      " + recovery)
         driver = driver.replace(result, 'printf("%d\\n", recovery_draws);\n   ' + result)
-    driver += "int main(void) { Rz = Rw = 42; fuzz_encoder_settings(5, 40); return 0; }\n"
+    # main prints one random value before running the deterministic regressions and run_test1.
+    if args.after_run_test1:
+        driver = driver.replace("fprintf(stdout,", "fprintf(stderr,")
+    prelude = "fast_rand(); run_test1(0);" if args.after_run_test1 else ""
+    driver += f"int main(void) {{ Rz = Rw = 42; {prelude} fuzz_encoder_settings(5, 40); return 0; }}\n"
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory)
         (path / "controls.c").write_text(driver)

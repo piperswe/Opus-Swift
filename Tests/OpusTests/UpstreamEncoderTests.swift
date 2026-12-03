@@ -24,12 +24,24 @@ final class UpstreamEncoderTests: XCTestCase {
     }
 
     func testChangingEncoderSettings() throws {
+        var random = UpstreamRandom()
+        try changingSettings(random: &random, standalone: true)
+    }
+
+    private func changingSettings(random: inout UpstreamRandom, standalone: Bool) throws {
         #if DRED
         let fixture = "dred-encoder-settings"
         #else
         let fixture = "encoder-settings"
         #endif
-        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture, withExtension: "txt", subdirectory: "Fixtures"))
+        #if FixedPoint && DRED
+        // The release supports the fixed and neural scalar reference configurations separately.
+        let checkInputs = standalone && full
+        #else
+        let checkInputs = full
+        #endif
+        let resource = standalone ? fixture : "program-"+fixture
+        let url = try XCTUnwrap(Bundle.module.url(forResource: resource, withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
         let reference = try rows.map { row in
             let fields = row.split(separator: " ")
@@ -39,7 +51,6 @@ final class UpstreamEncoderTests: XCTestCase {
             return (hash: hash, recoveryDraws: draws)
         }
         guard reference.count == 200 else { return XCTFail("Expected five encoders with 40 settings each") }
-        var random = UpstreamRandom()
         func pick<T>(_ choices: [T]) -> T {
             // RAND_SAMPLE reduces modulo the byte size of an array of C ints, then divides by sizeof(int).
             let intBytes = MemoryLayout<Int32>.size
@@ -80,7 +91,7 @@ final class UpstreamEncoderTests: XCTestCase {
                 settingsHash = (settingsHash ^ UInt32(encoder.redundancyDuration)) &* 16777619
                 #endif
                 let expected = reference[40*encoderIndex+change]
-                if full || (encoderIndex == 0 && change == 0) {
+                if checkInputs || (standalone && encoderIndex == 0 && change == 0) {
                     XCTAssertEqual(settingsHash, expected.hash, "Controls for encoder \(encoderIndex), change \(change)")
                 }
                 let frames = full ? 240000 : 3*n+2880
@@ -110,9 +121,13 @@ final class UpstreamEncoderTests: XCTestCase {
                 } while offset < frames-(full ? 5760 : n)
                 #if DRED
                 if full {
-                    // Keep the next control and PCM inputs on the reference sequence even when
-                    // Swift and C transmit redundancy on different frames.
-                    for _ in 0..<expected.recoveryDraws { _ = random.next() }
+                    var referenceRandom = random
+                    for _ in 0..<expected.recoveryDraws { _ = referenceRandom.next() }
+                    #if !FixedPoint
+                    XCTAssertEqual(recoveryRandom.state, referenceRandom.state, "DRED recovery draws for encoder \(encoderIndex), change \(change)")
+                    #endif
+                    // The standalone corpus holds subsequent PCM and controls fixed for both arithmetic builds.
+                    random = standalone ? referenceRandom : recoveryRandom
                 } else {
                     random = recoveryRandom
                 }
@@ -132,6 +147,23 @@ final class UpstreamEncoderTests: XCTestCase {
     // run_test1 shares its PCM, random stream, encoder and decoders between phases.
     func testEncoderModeRateAndFrameSizeSequence() throws {
         var random = UpstreamRandom()
+        try encoderSequence(random: &random, simulateBitErrors: false)
+    }
+
+    func testUpstreamEncoderProgram() throws {
+        var random = UpstreamRandom()
+        try encoderSequence(random: &random, simulateBitErrors: true)
+        try changingSettings(random: &random, standalone: false)
+        if full {
+            #if !DRED
+            XCTAssertEqual(random.state, 0x81454d322b38e906)
+            #elseif !FixedPoint
+            XCTAssertEqual(random.state, 0x23fe23551267f719)
+            #endif
+        }
+    }
+
+    private func encoderSequence(random: inout UpstreamRandom, simulateBitErrors: Bool) throws {
         XCTAssertEqual(random.next() % 65535, 0x3a66)
         let input = music(frames: full ? 1_440_000 : 12_000, random: &random)
         var encoder = try OpusEncoder(sampleRate: 48000, channels: 2, application: .voice)
@@ -148,8 +180,9 @@ final class UpstreamEncoderTests: XCTestCase {
         encoder.discontinuousTransmission = false
         try dualMono(input, random: &random)
         if full { XCTAssertEqual(random.state, 0x2b231bbe0ec7f739) }
-        try frameSizeSwitching(input, random: &random, encoder: &encoder, decoder: &decoder, peers: &peers)
-        if full { XCTAssertEqual(random.state, 0x44b222c903bcf0de) }
+        try frameSizeSwitching(input, random: &random, encoder: &encoder, decoder: &decoder,
+                               peers: &peers, simulateBitErrors: simulateBitErrors)
+        if full { XCTAssertEqual(random.state, simulateBitErrors ? 0x76ec2e720bd5d81d : 0x44b222c903bcf0de) }
     }
 
     // The C control macro evaluates the whole packet-loss expression twice.
@@ -266,7 +299,7 @@ final class UpstreamEncoderTests: XCTestCase {
     }
 
     private func frameSizeSwitching(_ source: [Int16], random: inout UpstreamRandom, encoder: inout OpusEncoder,
-                                    decoder: inout OpusDecoder, peers: inout [OpusDecoder]) throws {
+                                    decoder: inout OpusDecoder, peers: inout [OpusDecoder], simulateBitErrors: Bool) throws {
         let sizes = [2880,1920,120,240,480,960]
         var schedule = [Int]()
         for first in sizes.indices {
@@ -281,19 +314,25 @@ final class UpstreamEncoderTests: XCTestCase {
             let packet = try encoder.encode(Array(source[2*offset..<2*(offset+n)]),maximumBytes: 1500)
             XCTAssertEqual(try decoder.decodeInt16(packet).count,2*n)
             XCTAssertEqual(decoder.finalRange,encoder.finalRange)
-            // TEST_OPUS_NOFUZZ still simulates loss and selects a second decoder on every frame.
             let missing = random.next() & 1023 == 0
+            var received = packet
+            if simulateBitErrors && !missing {
+                let payload = try OpusPacket(packet).payloadOffset
+                for byte in payload..<received.count {
+                    for bit in 0..<8 where random.next() & 1023 == 0 { received[byte] ^= 1 << bit }
+                }
+            }
             let peer = Int(random.next()%9)+1
             for d in [0,peer] {
                 if missing {
                     let pcm = try peers[d].recoverInt16(samples: 5760)
                     XCTAssertEqual(pcm.count,5760*peers[d].channels)
                 } else {
-                    let pcm = try peers[d].decodeInt16(packet)
+                    let pcm = try peers[d].decodeInt16(received)
                     XCTAssertEqual(pcm.count,n*peers[d].sampleRate/48000*peers[d].channels)
-                    XCTAssertEqual(peers[d].finalRange,encoder.finalRange)
                 }
             }
+            if !missing { XCTAssertEqual(peers[0].finalRange, peers[peer].finalRange) }
             hold -= 1
             if hold == 0 {
                 index = (index+1)%36
@@ -305,6 +344,6 @@ final class UpstreamEncoderTests: XCTestCase {
             frames += 1
             rate = (Int(random.next()%508000)+4000+rate)/2
         } while full ? position < 5760000 : frames <= 36
-        if full { XCTAssertEqual(frames,9616) }
+        if full { XCTAssertEqual(frames, simulateBitErrors ? 9704 : 9616) }
     }
 }

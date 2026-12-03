@@ -59,6 +59,8 @@ python3 Tests/Reference/compare-speech.py "$tmp" "$bin" "$root/Tests/OpusTests/F
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
     python3 Tests/Reference/encoder-settings.py "$ref" > "$tmp/dred-encoder-settings.txt"
     cmp Tests/OpusTests/Fixtures/dred-encoder-settings.txt "$tmp/dred-encoder-settings.txt"
+    python3 Tests/Reference/encoder-settings.py "$ref" --after-run-test1 > "$tmp/program-dred-encoder-settings.txt"
+    cmp Tests/OpusTests/Fixtures/program-dred-encoder-settings.txt "$tmp/program-dred-encoder-settings.txt"
     python3 Tests/Reference/encoder-settings.py "$ref" --compare-library "$native"
     python3 Tests/Reference/compare-training.py "$tmp/training" "$bin/dump_data" --complete
     "$cc" -O2 -I"$ref/include" "$ref/tests/test_opus_dred.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/test-dred"

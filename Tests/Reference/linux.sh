@@ -41,4 +41,6 @@ swift build --package-path Native -c release --traits FixedPoint,CustomModes --s
 fixednative=$(swift build --package-path Native -c release --scratch-path "$work/native-fixed" --show-bin-path)
 Tests/Reference/verify-custom.sh "$work/fixed/opus-1.5.2" "$fixednative" "$fixedbin"
 Tests/Reference/verify-fixed.sh "$work/fixed/opus-1.5.2" "$fixedbin" "$vectors" "$fixednative"
+swift test -c release --traits FixedPoint,CustomModes,DRED,OSCE,LossGen --scratch-path "$work/swift-fixed"
+swift build --package-path Native -c release --traits FixedPoint,CustomModes,DRED,OSCE --scratch-path "$work/native-fixed"
 exit "$parity"
