@@ -1,0 +1,61 @@
+Sources/Opus/CELT/BandFolding.swift
+  s_321ba37b581bb5::t_ed1602b12a2e1d 1-47
+Tests/OpusTests/SurroundAnalysisTests.swift
+  s_321ba37b581bb5::t_73f5839acc0c24 37,39-52
+Tests/Reference/surround-packets.c
+  s_321ba37b581bb5::t_73f5839acc0c24 1,8-9,20,24,29
+Sources/Opus/CELT/Transforms.swift
+  s_321ba37b581bb5::t_2f28b4ba39ea93 128
+  s_321ba37b581bb5::t_97af52183926e1 19,21,36,56,131,134-144
+Sources/Opus/CELT/BandDecoder.swift
+  s_321ba37b581bb5::t_81c8364a68b390 9-17,28,41-63,65-75,77-79,81,149-154,158,176,183-190,194,270
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_e6b5fdf50b5934 139
+  s_321ba37b581bb5::t_2f28b4ba39ea93 19-21
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_73f5839acc0c24 78
+  s_321ba37b581bb5::t_e6b5fdf50b5934 108
+Tests/OpusTests/TransformsTests.swift
+  s_321ba37b581bb5::t_2f28b4ba39ea93 15-40
+Sources/Opus/CELT/FrameDecoder.swift
+  s_321ba37b581bb5::t_81c8364a68b390 180,190-191,194,198,201-202,206,208,213
+  s_321ba37b581bb5::t_b1f40e3d3b4c99 4,11-26,282,372
+README.md
+  s_321ba37b581bb5::t_e6b5fdf50b5934 5
+Tests/OpusTests/Fixtures/surround-packets.txt
+  s_321ba37b581bb5::t_73f5839acc0c24 1-480
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_e6b5fdf50b5934 44-56
+Sources/Opus/CELT/BandEncoder.swift
+  s_321ba37b581bb5::t_d858cc9ab7b75f 14-16,20,22,44-46,126,134,137-141,146-147,157,164-166,169,180,182-183,193-196,198,200,202,204,208-210,217-222,224,229-258,260-261
+Sources/Opus/CELT/Geometry.swift
+  s_321ba37b581bb5::t_1c1364aaa4b9eb 57
+Sources/Opus/CELT/ModeTables.swift
+  s_321ba37b581bb5::t_472e31f41e94aa 143-373
+Sources/Opus/CELT/Prefilter.swift
+  s_321ba37b581bb5::t_dc6c6d4fe5b2dd 67-73
+Sources/Opus/CELT/PulseVector.swift
+  s_321ba37b581bb5::t_a1972f8abc23a8 78-80
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_edb05b6650db1d 125,154,655,840-842,852-854,856,858-868,889,906,969,1076,1112
+Tests/OpusTests/Fixtures/float-transforms.txt
+  s_321ba37b581bb5::t_f327e44f6015b4 1-16
+Tests/Reference/fixed-transforms.c
+  s_321ba37b581bb5::t_b7a5d8f033dba2 1,8,15-19,35,48,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e20143031e82fc76af92bb7fbf8d50c53348979",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
