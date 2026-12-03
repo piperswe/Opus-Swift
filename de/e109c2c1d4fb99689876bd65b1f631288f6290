@@ -1,0 +1,37 @@
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_e70fc38f12a2c1 62
+Tests/Reference/speech-corpus.c
+  s_321ba37b581bb5::t_1d2607cd879c1e 39-72,74-77
+Tests/OpusTests/DREDTests.swift
+  s_321ba37b581bb5::t_c9b3794dc2e0e8 27-40
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_1d2607cd879c1e 208-231
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_1d2607cd879c1e 57-58,66-67
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_e70fc38f12a2c1 111-112
+README.md
+  s_321ba37b581bb5::t_e70fc38f12a2c1 33
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_1d2607cd879c1e 47,52
+Sources/Opus/DRED/RedundancyEncoder.swift
+  s_321ba37b581bb5::t_ed1b90855934e9 17,96-98
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_4b0622d39d9906 305,397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dee109c2c1d4fb99689876bd65b1f631288f6290",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
