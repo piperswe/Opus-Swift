@@ -34,4 +34,5 @@ cmp Tests/OpusTests/Fixtures/fixed-transforms.txt "$tmp/hashes"
 "${CC:-clang}" -O2 -DCUSTOM_MODES -I"$ref/include" Tests/Reference/custom-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/custom"
 "$tmp/custom" -d 44100 2 256 < Tests/OpusTests/Fixtures/custom.bit > "$tmp/fixed.pcm"
 cmp Tests/OpusTests/Fixtures/custom-fixed.pcm "$tmp/fixed.pcm"
+python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$2/opus_demo" "$ref/../corpus.pcm" --fixed
 python3 Tests/Reference/check-vectors.py "$2/opus_demo" "$ref/opus_compare" "$3"

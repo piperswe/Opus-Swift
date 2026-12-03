@@ -9,6 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("reference", type=Path)
 parser.add_argument("swift", type=Path)
 parser.add_argument("pcm", type=Path)
+parser.add_argument("--fixed", action="store_true", help="Compare fixed-point CELT packets")
 parser.add_argument("--dred", action="store_true", help="Compare packets with deep redundancy enabled")
 parser.add_argument("--transitions", type=Path, nargs=2, metavar=("REFERENCE", "SWIFT"))
 args = parser.parse_args()
@@ -47,7 +48,12 @@ with tempfile.TemporaryDirectory() as tmp:
     long_input = directory / "long.pcm"
     long_input.write_bytes(args.pcm.read_bytes() * 5)
     cases = []
-    if args.dred:
+    if args.fixed:
+        for channels in [1, 2]:
+            for duration, complexity in [("2.5", 0), ("20", 0), ("20", 5), ("20", 10)]:
+                cases.append((args.pcm, ["-e", "restricted-lowdelay", "48000", str(channels), "96000",
+                                         "-cbr", "-framesize", duration, "-complexity", str(complexity)]))
+    elif args.dred:
         for application, rate, fec in [("restricted-lowdelay", 96000, []), ("audio", 48000, []),
                                        ("voip", 32000, []), ("voip", 40000, ["-inbandfec"])]:
             for duration in [20, 40, 60, 80, 100, 120]:

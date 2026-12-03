@@ -707,7 +707,8 @@ public struct OpusEncoder: Sendable {
         #endif
         let silent = overlapPeak <= threshold && pcm.allSatisfy { abs($0) <= threshold }
         overlapPeak = pcm.suffix(c*geometry.window.count/up).reduce(Float.zero) { max($0,abs($1)) }
-        var spectrum = [[Float]](), target = energies, amplitudes = energies
+        var spectrum = [[Float]](), target = energies
+        var amplitudes = [CELTBandAmplitude](repeating: 0,count: energies.count)
         var time = [[Float]]()
         for ch in 0..<c {
             var input = overlap[ch]
@@ -792,7 +793,7 @@ public struct OpusEncoder: Sendable {
                     var energy = CELTFixedMath.bandAmplitude(bins[range],logWidth: geometry.logWidths[i],lm: lm)
                     if i == 0 { lowAmplitude = energy }
                     if isLFE && i >= 2 { energy = max(1,min(energy,CELTFixedMath.q15(3,lowAmplitude))) }
-                    amplitudes[ch*geometry.bands+i] = Float(energy)/4096
+                    amplitudes[ch*geometry.bands+i] = energy
                     target[ch*geometry.bands+i] = CELTFixedMath.bandLogAmplitude(energy,band: i)
                     freq.replaceSubrange(range,with: CELTFixedMath.normalizedBand(bins[range],amplitude: energy))
                     #else

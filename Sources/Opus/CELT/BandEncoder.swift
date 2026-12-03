@@ -1,6 +1,12 @@
 // CELT pulse search, partitioning and angle coding from celt/vq.c and celt/bands.c.
 import Foundation
 
+#if FixedPoint
+typealias CELTBandAmplitude = Int   // Q12
+#else
+typealias CELTBandAmplitude = Float
+#endif
+
 struct BandEncoder {
     var coder: RangeEncoder
     var disableInversion = false
@@ -182,7 +188,11 @@ struct BandEncoder {
             let swap = split.angle > 8192
             var negative = false
             if split.angle != 0 && split.angle != 16384 {
+                #if FixedPoint
+                let cross = Int(left[0]*16384)*Int(right[1]*16384)-Int(left[1]*16384)*Int(right[0]*16384)
+                #else
                 let cross = left[0]*right[1]-left[1]*right[0]
+                #endif
                 negative = swap ? cross > 0 : cross < 0
                 coder.encodeBits(negative ? 1 : 0,count: 1); budget -= 8; remaining -= 8
                 symbols?.signs.append(negative ? 1 : 0)
@@ -214,15 +224,22 @@ struct BandEncoder {
     }
 
     private mutating func encodeStereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int,
-                                       intensity: Bool, amplitudes: (Float,Float)) {
+                                       intensity: Bool, amplitudes: (CELTBandAmplitude,CELTBandAmplitude)) {
         if left.count == 1 { mono(left,bits: bits,lm: lm,blocks: blocks); mono(right,bits: bits,lm: lm,blocks: blocks); return }
         #if FixedPoint
         let raw = CELTFixedMath.partitionAngle(left,right,stereo: true)
         #else
         let raw = measureAngle(zip(left,right).map(+),zip(left,right).map(-))
-        #endif
         let norm = 1e-15 + (1e-15+amplitudes.0*amplitudes.0+amplitudes.1*amplitudes.1).squareRoot()
         let weight = (amplitudes.0/norm,amplitudes.1/norm)
+        #endif
+        func mix(inverted: Bool) -> [Float] {
+            #if FixedPoint
+            return CELTFixedMath.intensityMix(left,right,amplitudes: amplitudes,inverted: inverted)
+            #else
+            return zip(left,right).map { weight.0*$0.0 + (inverted ? -weight.1 : weight.1)*$0.1 }
+            #endif
+        }
         if intensity || angleLevels(count: left.count,budget: bits,lm: lm,stereo: true) == 1 {
             var budget = bits
             let invert = !disableInversion && raw > 8192
@@ -232,24 +249,25 @@ struct BandEncoder {
             let cost = coder.tellFractional-start
             budget -= cost; remaining -= cost
             symbols?.angles.append((0,signalled && invert,cost))
-            let mix = zip(left,right).map { weight.0*$0.0 + (invert ? -weight.1 : weight.1)*$0.1 }
-            monoBand(mix,bits: budget,lm: lm,blocks: blocks)
+            monoBand(mix(inverted: invert),bits: budget,lm: lm,blocks: blocks)
         } else {
+            #if FixedPoint
+            let (mid,side) = CELTFixedMath.stereoSplit(left,right)
+            #else
             let mid = zip(left,right).map { 0.70710678*$0.0+0.70710678*$0.1 }
             let side = zip(right,left).map { 0.70710678*$0.0-0.70710678*$0.1 }
-            let mixed = zip(left,right).map { weight.0*$0.0+weight.1*$0.1 }
-            encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed,stereoAngle: raw)
+            #endif
+            encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mix(inverted: false),stereoAngle: raw)
         }
     }
 
     mutating func stereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int,
-                         intensity: Bool, amplitudes: (Float,Float), low: [Float]?, fill: Int) -> DecodedBand? {
+                         intensity: Bool, amplitudes: (CELTBandAmplitude,CELTBandAmplitude), low: [Float]?, fill: Int) -> DecodedBand? {
         guard stereoSearch else {
             encodeStereo(left,right,bits: bits,lm: lm,blocks: blocks,intensity: intensity,amplitudes: amplitudes)
             return nil
         }
-        let floor = min(amplitudes.0,amplitudes.1)/3
-        func trial(_ direction: Int) -> (encoder: BandEncoder, cost: Float, fold: DecodedBand) {
+        func trial(_ direction: Int) -> (encoder: BandEncoder, cost: CELTBandAmplitude, fold: DecodedBand) {
             var candidate = self
             candidate.rounding = direction
             candidate.symbols = BandSymbols()
@@ -259,10 +277,16 @@ struct BandEncoder {
             receiver.geometry = geometry; receiver.band = band; receiver.resolution = resolution
             receiver.recorded = candidate.symbols
             let (l,r,fold) = receiver.stereo(n: left.count,bits: bits,blocks: blocks,low: low,lm: lm,fill: fill)
+            #if FixedPoint
+            let cost = CELTFixedMath.stereoScore(left,right,decodedLeft: l.samples,decodedRight: r.samples,amplitudes: amplitudes)
+            #else
+            let floor = min(amplitudes.0,amplitudes.1)/3
             let a = zip(left,l.samples).reduce(Float.zero) { $0+$1.0*$1.1 }
             let b = zip(right,r.samples).reduce(Float.zero) { $0+$1.0*$1.1 }
+            let cost = (amplitudes.0+floor)*a+(amplitudes.1+floor)*b
+            #endif
             candidate.seed = receiver.seed; candidate.symbols = nil; candidate.rounding = 0
-            return (candidate,(amplitudes.0+floor)*a+(amplitudes.1+floor)*b,DecodedBand(samples: fold,mask: l.mask|r.mask))
+            return (candidate,cost,DecodedBand(samples: fold,mask: l.mask|r.mask))
         }
         var best = trial(intensity ? 0 : -1)
         if !intensity && left.count > 1 && angleLevels(count: left.count,budget: bits,lm: lm,stereo: true) > 1 {

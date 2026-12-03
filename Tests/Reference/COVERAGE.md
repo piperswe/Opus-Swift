@@ -111,6 +111,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-pvq.c` records all signed pulse positions and both split angles on 1,024 vectors from 2 to 176 bins, including silence, small signals, and inverted stereo.
 
+The fixed-point CELT packet checks exercise 48 kHz mono and stereo CBR at 96 kbit/s. They compare 2.5 ms frames at complexity 0 and 20 ms frames at complexities 0, 5, and 10, including the final range of each packet.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.
