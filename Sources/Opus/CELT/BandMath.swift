@@ -14,9 +14,9 @@ enum CELTMath {
         let a: Float = 0.43157974, b: Float = 0.67848403, c: Float = 0.08595542
         let xx = x*x, yy = y*y
         guard xx+yy >= 1e-18 else { return 0 }
-        let halfPi = y < 0 ? -Float.pi/2 : Float.pi/2
+        let halfPi = y < 0 ? -Float(Double.pi/2) : Float(Double.pi/2)
         if xx < yy { return -x*y*(yy+a*xx)/((yy+b*xx)*(yy+c*xx))+halfPi }
-        return x*y*(xx+a*yy)/((xx+b*yy)*(xx+c*yy))+halfPi-(x*y < 0 ? -Float.pi/2 : Float.pi/2)
+        return x*y*(xx+a*yy)/((xx+b*yy)*(xx+c*yy))+halfPi-(x*y < 0 ? -Float(Double.pi/2) : Float(Double.pi/2))
     }
 
     static func log2Tangent(sine: Int, cosine: Int) -> Int {

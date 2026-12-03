@@ -27,6 +27,20 @@ cmp Tests/OpusTests/Fixtures/lpc-analysis.txt "$tmp/lpc-analysis.txt"
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/encoder-modes.c "$ref/.libs/libopus.a" -lm -o "$tmp/encoder-modes"
 "$tmp/encoder-modes" > "$tmp/encoder-modes.txt"
 cmp Tests/OpusTests/Fixtures/encoder-modes.txt "$tmp/encoder-modes.txt"
+"${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/silk" -I"$ref/include" -I"$ref/celt" Tests/Reference/tonality.c "$ref/.libs/libopus.a" -lm -o "$tmp/tonality"
+"$tmp/tonality" > "$tmp/tonality.txt"
+python3 - Tests/OpusTests/Fixtures/tonality.txt "$tmp/tonality.txt" <<'PYTHON'
+import math
+import sys
+from pathlib import Path
+reference, actual = (Path(path).read_text().splitlines() for path in sys.argv[1:])
+if len(reference) != len(actual):
+    raise SystemExit("Tonality reference frame count differs")
+for i, (left, right) in enumerate(zip(reference, actual)):
+    a, b = left.split(), right.split()
+    if a[:4] != b[:4] or any(not math.isclose(float(x), float(y), abs_tol=5e-5) for x, y in zip(a[4:], b[4:])):
+        raise SystemExit(f"Tonality reference differs at row {i+1}: {left} / {right}")
+PYTHON
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/minimum-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/minimum-packets"
 "$tmp/minimum-packets" > "$tmp/minimum-packets.txt"
 cmp Tests/OpusTests/Fixtures/minimum-packets.txt "$tmp/minimum-packets.txt"

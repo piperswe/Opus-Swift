@@ -83,6 +83,10 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `lpc-analysis.c` checks both LPC orders and the two- and four-subframe configurations at 8, 12 and 16 kHz. Across 768 input frames, `SpectralAnalysisTests` compares all Burg coefficient bit patterns, residual energies, unquantized spectral frequencies, trellis costs, codebook paths, and reconstructed frequencies. The inputs include silence, a repeating waveform and noise, with varying gain limits and first-stage survivor counts.
 
+## Tonality analysis
+
+`tonality.c` exercises the release classifier at 16, 24 and 48 kHz in mono and stereo, changing frame length between 2.5, 5, 10 and 20 ms. `TonalityTests` checks 600 frames of silence, noise and periodic PCM. Each valid result must agree on detected bandwidth and rounded speech probabilities. The absolute tolerance for the three floating-point probability values is 0.00005.
+
 ## Neural fixtures
 
 `model-fixtures.py` splits the upstream `dump_weights_blob` output at its model boundaries. The three `weights.bin` resources retain the release record headers, tensor data and padding. The script also packs the loss-generator arrays from `dnn/lossgen_data.c`. `verify-neural.sh` compares the concatenated weights byte for byte against the release utility.

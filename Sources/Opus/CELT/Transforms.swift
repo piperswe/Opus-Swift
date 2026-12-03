@@ -17,7 +17,7 @@ struct CELTFFT {
     let permutation: [Int]
     private let roots: [ComplexPair]
 
-    init(size: Int) throws {
+    init(size: Int, standardRoots: [ComplexPair]? = nil) throws {
         guard size > 1, size <= 32767 else { throw OpusError.badArgument }
         var n = size
         var stages: [Int] = []
@@ -43,7 +43,7 @@ struct CELTFFT {
             }
             return reversed
         }
-        roots = (0..<size).map { k in
+        roots = standardRoots ?? (0..<size).map { k in
             let angle = (-2 * Double.pi / Double(size)) * Double(k)
             return ComplexPair(Float(cos(angle)), Float(sin(angle)))
         }
