@@ -1,0 +1,35 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_a837fbad5e7388 36-37
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_a837fbad5e7388 32-36
+  s_321ba37b581bb5::t_b60ebafbaf5dbc 27-31
+Tests/Reference/encoder-client.c
+  s_321ba37b581bb5::t_a837fbad5e7388 9-10,13,22-31
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_a837fbad5e7388 130-132,134,254,256-263,298-302,316,320-323,332,334-335,353,360-364,366-369,372-377,380,425-428,527-531,558,579,598,606,618,623-627,637,639,649,653,674-679,702,706,709
+  s_321ba37b581bb5::t_30017346584fb7 748,827,923
+Sources/Opus/DRED/RedundancyEncoder.swift
+  s_321ba37b581bb5::t_7f8ee7a13b0c3c 125-129,131,134,136-137,143-144
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_534326e8b5aae4 251-261,307,312,315-318
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_35c3d315c99e16 99,103,107,110-121,126
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_380769dc2b4d30 12,50-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "276687bf67b40e3862285f759ab0f81ffc8ea258",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
