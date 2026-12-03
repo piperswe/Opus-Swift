@@ -187,7 +187,8 @@ public struct OpusEncoder: Sendable {
         inputHistory = .init(repeating: 0,count: inputHistory.count)
         finalRange = 0
         #if DRED
-        redundancy = redundancyDuration > 0 ? try? RedundancyEncoder.initial.get() : nil
+        redundancyDuration = 0
+        redundancy = nil
         #endif
     }
 

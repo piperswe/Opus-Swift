@@ -17,7 +17,7 @@ int main(void) {
     assert(opus_encoder_ctl(encoder, OPUS_SET_BITRATE(64000)) == OPUS_OK);
     assert(opus_encoder_ctl(encoder, OPUS_SET_PACKET_LOSS_PERC(20)) == OPUS_OK);
     assert(opus_encoder_ctl(encoder, OPUS_SET_DRED_DURATION(20)) == OPUS_OK);
-    for (int frame = 0; frame < 48; frame++) {
+    for (int frame = 0; frame < 64; frame++) {
         if (frame == 14 || frame == 29) assert(opus_encoder_ctl(encoder, OPUS_SET_DRED_DURATION(0)) == OPUS_OK);
         if (frame == 18 || frame == 29) assert(opus_encoder_ctl(encoder, OPUS_SET_DRED_DURATION(20)) == OPUS_OK);
         if (frame == 16) {
@@ -28,6 +28,12 @@ int main(void) {
             opus_encoder_destroy(encoder);
             encoder = copy;
         }
+        if (frame == 48) {
+            int duration;
+            assert(opus_encoder_ctl(encoder, OPUS_RESET_STATE) == OPUS_OK);
+            assert(opus_encoder_ctl(encoder, OPUS_GET_DRED_DURATION(&duration)) == OPUS_OK && duration == 0);
+        }
+        if (frame == 56) assert(opus_encoder_ctl(encoder, OPUS_SET_DRED_DURATION(20)) == OPUS_OK);
         opus_int16 pcm[320];
         for (int i = 0; i < 320; i++) pcm[i] = ((frame * 320 + i) % 111 - 55) * 243;
         unsigned char packet[1276];

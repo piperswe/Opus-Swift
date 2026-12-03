@@ -81,9 +81,13 @@ final class DREDTests: XCTestCase {
         try encoder.setExpectedLossPercent(20)
         try encoder.setRedundancyDuration(20)
         var cursor = 0
-        for frame in 0..<48 {
+        for frame in 0..<64 {
             if frame == 14 || frame == 29 { try encoder.setRedundancyDuration(0) }
-            if frame == 18 || frame == 29 { try encoder.setRedundancyDuration(20) }
+            if frame == 48 {
+                encoder.reset()
+                XCTAssertEqual(encoder.redundancyDuration, 0)
+            }
+            if frame == 18 || frame == 29 || frame == 56 { try encoder.setRedundancyDuration(20) }
             let pcm = (0..<320).map { Int16(((frame * 320 + $0) % 111 - 55) * 243) }
             let packet = try encoder.encode(pcm)
             guard cursor+8 <= reference.count else { return XCTFail("Missing reference frame \(frame)") }
