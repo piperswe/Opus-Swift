@@ -723,7 +723,7 @@ public struct OpusEncoder: Sendable {
         // The release measures the coded channel count for silence, but filters every input channel.
         let peakSamples = pcm.prefix(c*n/up)
         let peak = peakSamples.reduce(overlapPeak) { max($0,abs($1)) }
-        let silent = peak <= threshold
+        let silent = shared == nil && peak <= threshold
         overlapPeak = peakSamples.suffix(c*geometry.window.count/up).reduce(Float.zero) { max($0,abs($1)) }
         var spectrum = [[Float]](), target = energies
         var amplitudes = [CELTBandAmplitude](repeating: 0,count: energies.count)
@@ -750,19 +750,20 @@ public struct OpusEncoder: Sendable {
         var coder = shared ?? RangeEncoder(capacity: capacity)
         let initialTell = coder.tellFractional
         let filled = shared == nil ? 0 : (coder.tell+4) >> 3
-        let availableBytes = capacity-filled
-        let effectiveBytes = vbrRate.map { $0 >> 6 } ?? availableBytes
+        var availableBytes = capacity-filled
+        var effectiveBytes = vbrRate.map { $0 >> 6 } ?? availableBytes
         let voiced = useSpeechInfo && speech.pitchHistory[0].correlation > 0
         let allowWeak = firstBand > 0 && effectiveBytes < 15 && !voiced
         if shared == nil { coder.encodeBit(silent,logProbability: 15) }
-        if shared == nil && silent {
-            if let vbrRate {
-                let bytes = vbr.bytes(target: 128,rate: vbrRate,minimum: 2,maximum: capacity,lmDiff: geometry.maxLM-lm,constrained: constrained,silent: true)
-                coder.shrink(to: bytes)
+        if silent {
+            if vbrRate != nil {
+                availableBytes = min(2,availableBytes)
+                effectiveBytes = availableBytes
+                coder.shrink(to: filled+availableBytes)
+                budget = coder.buffer.count*8
             }
-            finalRange = coder.range; celtRange = finalRange; coder.finish()
-            energies = .init(repeating: -28,count: 2*geometry.bands)
-            return coder.buffer
+            // Run the normal analysis to advance the prediction and allocation histories.
+            coder.accountForSilentFrame()
         }
         if firstBand == 0 && coder.tell+16 <= budget {
             coder.encodeBit(pitch != nil,logProbability: 1)
@@ -1003,7 +1004,7 @@ public struct OpusEncoder: Sendable {
                 minimum = max(minimum,(initialTell+37*8+boost+63)/64)
             }
             let bytes = vbr.bytes(target: target+tell,rate: vbrRate,minimum: minimum,maximum: min(capacity,1275 >> (3-lm)),
-                                  lmDiff: geometry.maxLM-lm,constrained: constrained)
+                                  lmDiff: geometry.maxLM-lm,constrained: constrained,silent: silent)
             coder.shrink(to: bytes)
             budget = bytes*8
         }
@@ -1082,6 +1083,13 @@ public struct OpusEncoder: Sendable {
             for band in bands {
                 let k = ch*geometry.bands+band
                 energyError[k] = max(-errorLimit,min(errorLimit,error[k]))
+            }
+        }
+        if silent {
+            for ch in 0..<c {
+                for band in 0..<geometry.bands {
+                    energies[ch*geometry.bands+band] = bands.contains(band) ? -28 : 0
+                }
             }
         }
         if channels == 2 && c == 1 {

@@ -133,6 +133,33 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor, bytes.count)
     }
 
+    func testSilenceAndNoiseTransitionsAgainstReference() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+"silence-transition", withExtension: "bit", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        var encoder = try OpusEncoder(sampleRate: 8000, channels: 1, bitrate: 64000, application: .audio)
+        try encoder.setComplexity(9)
+        try encoder.setLSBDepth(8)
+        encoder.variableBitrate = true
+        encoder.constrainedVariableBitrate = true
+        var seed: UInt32 = 42, cursor = 0
+        for frame in 0..<300 {
+            let input: [Int16] = (0..<40).map { _ in
+                seed = seed &* 1664525 &+ 1013904223
+                return frame % 75 < 25 ? 0 : Int16(truncatingIfNeeded: seed >> 16)
+            }
+            let packet = try encoder.encode(input, maximumBytes: 1500)
+            guard cursor+8 <= bytes.count else { return XCTFail("Missing record for frame \(frame)") }
+            let length = bytes[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
+            let range = bytes[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            cursor += 8
+            guard cursor+length <= bytes.count, packet.elementsEqual(bytes[cursor..<cursor+length]), encoder.finalRange == range else {
+                return XCTFail("Packet or final range mismatch at frame \(frame)")
+            }
+            cursor += length
+        }
+        XCTAssertEqual(cursor, bytes.count)
+    }
+
     func testLowDelayCorpusAgainstReference() throws {
         try compareDemoCorpus("lowdelay-cbr", application: .restrictedLowDelay, bitrate: 96000)
     }

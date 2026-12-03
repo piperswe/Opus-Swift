@@ -37,6 +37,10 @@ struct RangeEncoder: RangeCoder {
 
     init(capacity: Int) { buffer = Array(repeating: 0, count: capacity) }
 
+    mutating func accountForSilentFrame() {
+        totalBits += buffer.count * 8 - tell
+    }
+
     private mutating func write(_ byte: UInt8, tail: Bool = false) {
         guard offset + tailOffset < buffer.count else { failed = true; return }
         if tail {
