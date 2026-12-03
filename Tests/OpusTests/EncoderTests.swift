@@ -3,6 +3,33 @@ import XCTest
 @testable import Opus
 
 final class EncoderTests: XCTestCase {
+    #if !FixedPoint
+    func testLowDelayCorpusAgainstReference() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "lowdelay-cbr",withExtension: "bit",subdirectory: "Fixtures"))
+        let data = try Data(contentsOf: url)
+        var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 96000)
+        try encoder.setComplexity(10)
+        var seed: UInt32 = 42, next = 0
+        for frame in 0..<49 {
+            var pcm = [Int16](repeating: 0,count: 1920)
+            if frame < 48 {
+                for i in pcm.indices {
+                    seed = seed &* 1664525 &+ 1013904223
+                    let saw = ((frame*960+i/2)%229-114)*96
+                    pcm[i] = Int16(saw+Int(seed >> 21)-1024)
+                }
+            }
+            let length = Int(data[next..<next+4].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) })
+            let range = data[next+4..<next+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            let packet = try encoder.encode(pcm,maximumBytes: 1500)
+            XCTAssertEqual(packet,Array(data[next+8..<next+8+length]),"frame \(frame)")
+            XCTAssertEqual(encoder.finalRange,range,"frame \(frame)")
+            next += 8+length
+        }
+        XCTAssertEqual(next,data.count)
+    }
+    #endif
+
     func testMinimumPacketSizesAgainstUpstream() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "minimum-packets",withExtension: "txt",subdirectory: "Fixtures"))
         let lines = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")

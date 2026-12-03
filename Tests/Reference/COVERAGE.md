@@ -19,6 +19,8 @@ The pinned C baseline passed 15 default programs on Linux and macOS. The optiona
 
 `corpus.c` writes 48 stereo frames at 48 kHz, 20 ms each. It uses a seeded linear congruential generator and sawtooth signal. In groups of 12 packets it forces SILK, hybrid, CELT and SILK at 20, 32, 96 and 24 kbit/s. On the pinned Linux build, PCM SHA-256 is `c1eeef70f0c9198bace2a40fd16e374ea002ecba636c37be8e56a3f6f61299b0` and the packet stream SHA-256 is `4071d1cc82bb5c0a9b2907e6024b6ad5583cc265ee44f916bcf215fc74a2683b`. The latter is bundled as `transitions.bit`. Its companion `reference.pcm` contains every 48th interleaved stereo frame from a reference decode, SHA-256 `9e8429f2e1aabdd3323d927d1f129f5dac18a3131103f2bc491d03d85fb8b064`.
 
+`lowdelay-cbr.bit` contains the 49 records produced by the scalar release demo from the same PCM at 96 kbit/s stereo, restricted low delay, 20 ms and CBR, including its flush frame. Its SHA-256 is `e3c2c731ea72edb7bd19e032afd8740fabfed0fa51ae9d0b6a3513945073e780`. `testLowDelayCorpusAgainstReference` checks each packet and final entropy range offline. Both the macOS arm64 and pinned Linux x86-64 Swift encoders reproduce the file. The 20 kbit/s VoIP and 32 kbit/s audio comparisons still diverge at frame zero.
+
 `fec.c` uses the 16 kHz mono reference voice encoder at 24 kbit/s, 25% expected packet loss, and deterministic integer input. It selects three consecutive packets ending in a verified LBRR-bearing packet and uses that packet to recover the middle one. The bundled outputs are `fec.bit` (SHA-256 `1819433691134ad4b7f064c456359a576fae45c56160aee4f71aac09e112cb70`) and `fec.pcm` (SHA-256 `f5c5feb266b61ff38dc5cc673452bb9b4389a674f4f3b4b12bcf251a2a420e6b`).
 
 ## Upstream cases
