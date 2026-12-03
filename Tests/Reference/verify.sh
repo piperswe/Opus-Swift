@@ -33,7 +33,7 @@ Tests/Reference/downstream.sh
 Tests/Reference/apple-simulators.sh
 Tests/Reference/apple-simulators.sh --traits DRED,OSCE,CustomModes
 python3 Tests/Reference/check-vectors.py "$bin/opus_demo" "$ref/opus_compare" "$tmp/opus_newvectors"
-OPUS_FULL_TESTS=1 swift test -c release --traits DRED,OSCE,CustomModes
+OPUS_FULL_TESTS=1 swift test -c release --traits DRED,OSCE,CustomModes,LossGen
 swift build -c release --package-path Native --traits DRED,OSCE,CustomModes
 OPUS_FULL_TESTS=1 Tests/Reference/verify-neural.sh "$tmp/optional/opus-1.5.2" "$bin" "$native"
 Tests/Reference/verify-custom.sh "$tmp/optional/opus-1.5.2" "$native"

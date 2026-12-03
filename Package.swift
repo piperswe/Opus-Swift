@@ -16,6 +16,7 @@ let package = Package(
         .executable(name: "repacketizer_demo", targets: ["repacketizer_demo"]),
     ],
     traits: [
+        .trait(name: "LossGen", description: "Enable the neural packet loss simulator in opus_demo"),
         .trait(name: "FixedPoint", description: "Use fixed-point CELT transforms and band synthesis"),
         .trait(name: "CustomModes", description: "Support custom CELT sample rates and transform sizes"),
         .trait(name: "DeepPLC", description: "Enable neural packet-loss concealment"),
@@ -24,6 +25,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "OpusNeural"),
+        .target(name: "OpusLossGen", dependencies: ["OpusNeural"], resources: [.copy("lossgen.bin")]),
         .target(name: "OpusDeepPLCWeights", resources: [.copy("weights.bin")]),
         .target(name: "OpusDREDWeights", resources: [.copy("weights.bin")]),
         .target(name: "OpusOSCEWeights", resources: [.copy("weights.bin")]),
@@ -35,13 +37,15 @@ let package = Package(
         ]),
         .executableTarget(name: "dump_data", dependencies: ["Opus","OpusNeural"]),
         .executableTarget(name: "fargan_demo", dependencies: ["Opus"]),
-        .executableTarget(name: "lossgen_demo", dependencies: ["OpusNeural"], resources: [.copy("lossgen.bin")]),
+        .executableTarget(name: "lossgen_demo", dependencies: ["OpusNeural", "OpusLossGen"]),
         .executableTarget(name: "dump_weights_blob", dependencies: [
             "OpusDeepPLCWeights", "OpusDREDWeights",
             .target(name: "OpusOSCEWeights", condition: .when(traits: ["OSCE"])),
         ]),
         .executableTarget(name: "opus_custom_demo", dependencies: ["Opus","OpusNeural"]),
-        .executableTarget(name: "opus_demo", dependencies: ["Opus", "OpusNeural"]),
+        .executableTarget(name: "opus_demo", dependencies: ["Opus", "OpusNeural",
+            .target(name: "OpusLossGen", condition: .when(traits: ["LossGen"])),
+        ]),
         .executableTarget(name: "opus_compare"),
         .executableTarget(name: "repacketizer_demo", dependencies: ["Opus"]),
         .testTarget(name: "OpusTests", dependencies: ["Opus"], resources: [.copy("Fixtures")]),

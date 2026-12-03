@@ -1,6 +1,9 @@
 import Foundation
 import Opus
 import OpusNeural
+#if LossGen
+import OpusLossGen
+#endif
 
 private struct DemoError: Error, CustomStringConvertible {
     var description: String
@@ -9,6 +12,16 @@ private struct DemoError: Error, CustomStringConvertible {
 
 private struct Transmission {
     var lossPercent = 0
+    #if LossGen
+    private var simulator: LossGenerator?
+    private var simulatedLoss: Float = -1
+
+    mutating func simulate(_ percent: String) throws {
+        guard let value = Float(percent), value.isFinite else { throw OpusError.badArgument }
+        simulatedLoss = 0.01*value
+        simulator = try LossGenerator()
+    }
+    #endif
     var trace: [Bool]?
     private var random = DemoRandom(seed: 1)
     private var index = 0, missing = 0
@@ -27,7 +40,14 @@ private struct Transmission {
     mutating func receive(_ packet: [UInt8], decoder: inout OpusDecoder) throws -> [Int16] {
         let lost: Bool
         if let trace { lost = index < trace.count && trace[index] }
-        else { lost = lossPercent > 0 && random.next()%100 < lossPercent }
+        else {
+            #if LossGen
+            if simulatedLoss >= 0, simulator != nil { lost = simulator!.sample(probability: simulatedLoss, random: &random) != 0 }
+            else { lost = lossPercent > 0 && random.next()%100 < lossPercent }
+            #else
+            lost = lossPercent > 0 && random.next()%100 < lossPercent
+            #endif
+        }
         index += 1
         checkRange = !lost && !packet.isEmpty && missing == 0
         if lost || packet.isEmpty { missing += 1; return [] }
@@ -70,6 +90,9 @@ private func decode(_ args: [String]) throws {
         if key == "-inbandfec" { continue }
         guard let value = options.popFirst() else { throw OpusError.badArgument }
         switch key {
+        #if LossGen
+        case "-sim_loss": try transmission.simulate(value)
+        #endif
         case "-lossfile": try transmission.loadTrace(value)
         case "-loss": guard let n = Int(value) else { throw OpusError.badArgument }; transmission.lossPercent = n
         case "-dec_complexity": guard let n = Int(value) else { throw OpusError.badArgument }; try decoder.setComplexity(n)
@@ -147,8 +170,13 @@ private func encode(_ arguments: [String]) throws {
             guard let n = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
             try encoder.setComplexity(n)
         case "-cbr": encoder.variableBitrate = false
-        case "-cvbr": encoder.variableBitrate = true; encoder.constrainedVariableBitrate = true
+        case "-cvbr": encoder.constrainedVariableBitrate = true
         case "-inbandfec": encoder.inBandFEC = true
+        #if LossGen
+        case "-sim_loss":
+            guard let value = args.popFirst() else { throw OpusError.badArgument }
+            try transmission.simulate(value)
+        #endif
         case "-lossfile":
             guard let path = args.popFirst() else { throw OpusError.badArgument }
             try transmission.loadTrace(path)
@@ -159,11 +187,11 @@ private func encode(_ arguments: [String]) throws {
         case "-dec_complexity" where !writePackets:
             guard let complexity = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
             try decoder.setComplexity(complexity)
-        #if DRED
         case "-dred":
             guard let duration = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
-            try encoder.setRedundancyDuration(duration)
-        #endif
+            #if DRED
+            if duration > 0 { try? encoder.setRedundancyDuration(duration) }
+            #endif
         case "-framesize":
             guard let ms = args.popFirst().flatMap(Double.init), [2.5,5,10,20,40,60,80,100,120].contains(ms) else { throw OpusError.badArgument }
             size = Int(Double(rate)*ms/1000)

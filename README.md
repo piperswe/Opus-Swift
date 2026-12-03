@@ -49,7 +49,7 @@ swift run -c release opus_demo -e restricted-lowdelay 48000 2 96000 -cbr input.p
 swift run -c release opus_demo -d 48000 2 packets.bit output.pcm
 ```
 
-PCM files contain interleaved signed 16-bit little-endian samples. Demo bitstreams use two big-endian 32-bit words per packet, the byte count and the final entropy range, followed by the payload. The package also builds `opus_compare` and `repacketizer_demo`. The speech tools are `lossgen_demo`, `fargan_demo`, `dump_data`, and `dump_weights_blob`. Enable `DeepPLC` for speech analysis and synthesis, and `OSCE` to include LACE and NoLACE weights in a dumped model. Enable `CustomModes` for `opus_custom_demo`. The main demo supports encode, decode, loopback, loss traces, and decoder complexity. Some upstream encoder options and the full training-mode output comparison remain open. Ogg Opus containers are outside libopus.
+PCM files contain interleaved signed 16-bit little-endian samples. Demo bitstreams use two big-endian 32-bit words per packet, the byte count and the final entropy range, followed by the payload. The package also builds `opus_compare` and `repacketizer_demo`. Enable the `LossGen` trait to use `opus_demo -sim_loss PERCENT` for simulated packet loss. The speech tools are `lossgen_demo`, `fargan_demo`, `dump_data`, and `dump_weights_blob`. Enable `DeepPLC` for speech analysis and synthesis, and `OSCE` to include LACE and NoLACE weights in a dumped model. Enable `CustomModes` for `opus_custom_demo`. The main demo supports encode, decode, loopback, loss traces, and decoder complexity. Some upstream encoder options and the full training-mode output comparison remain open. Ogg Opus containers are outside libopus.
 
 ## Verification
 

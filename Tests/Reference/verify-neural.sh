@@ -22,6 +22,13 @@ done
 "$tmp/lossgen_demo" 15 10000 > "$tmp/reference.loss"
 "$bin/lossgen_demo" 15 10000 > "$tmp/swift.loss"
 cmp "$tmp/reference.loss" "$tmp/swift.loss"
+"$cc" "${flags[@]}" -DENABLE_LOSSGEN "-I$ref/src" "-I$ref/silk" "$ref/src/opus_demo.c" \
+    "$ref/dnn/lossgen.c" "$ref/dnn/lossgen_data.c" "$ref/.libs/libopus.a" -lm -o "$tmp/loss-demo"
+for demo in "$tmp/loss-demo" "$bin/opus_demo"; do
+    "$demo" -d 48000 2 -sim_loss 15 "$root/Tests/OpusTests/Fixtures/forced-modes.bit" "$tmp/simulated.pcm"
+    "$demo" -d 48000 2 -lossfile "$tmp/reference.loss" "$root/Tests/OpusTests/Fixtures/forced-modes.bit" "$tmp/trace.pcm"
+    cmp "$tmp/simulated.pcm" "$tmp/trace.pcm"
+done
 mkdir "$tmp/original" "$tmp/port"
 (cd "$tmp/original" && "$ref/dump_weights_blob")
 (cd "$tmp/port" && "$bin/dump_weights_blob")

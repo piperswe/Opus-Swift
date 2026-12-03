@@ -25,7 +25,7 @@ cmp "$work/ref/corpus.pcm" "$work/swift.pcm"
 parity=0
 python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$core/opus_demo" "$work/ref/corpus.pcm" --transitions "$work/ref/modes.bit" "$work/swift.bit" || parity=$?
 Tests/Reference/build.sh "$archive" "$work/features" --disable-dependency-tracking --enable-dred --enable-deep-plc --enable-osce --enable-custom-modes
-OPUS_FULL_TESTS=1 swift test -c release --traits DRED,OSCE,CustomModes --scratch-path "$work/core"
+OPUS_FULL_TESTS=1 swift test -c release --traits DRED,OSCE,CustomModes,LossGen --scratch-path "$work/core"
 swift build --package-path Native -c release --traits DRED,OSCE,CustomModes --scratch-path "$work/native"
 OPUS_FULL_TESTS=1 Tests/Reference/verify-neural.sh "$work/features/opus-1.5.2" "$core" "$native"
 Tests/Reference/verify-custom.sh "$work/features/opus-1.5.2" "$native"
