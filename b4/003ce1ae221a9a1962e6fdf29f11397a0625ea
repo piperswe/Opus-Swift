@@ -1,0 +1,36 @@
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_020d37bd249dd7 25,27-31
+  s_321ba37b581bb5::t_e769253064e938 26
+Tests/Reference/linux.sh
+  s_321ba37b581bb5::t_020d37bd249dd7 28
+Tests/Reference/model-fixtures.py
+  s_321ba37b581bb5::t_020d37bd249dd7 32
+README.md
+  s_321ba37b581bb5::t_020d37bd249dd7 52
+Tests/Reference/verify.sh
+  s_321ba37b581bb5::t_020d37bd249dd7 36
+Sources/opus_demo/main.swift
+  s_321ba37b581bb5::t_020d37bd249dd7 4-6,15-24,43-50,93-95,173,175-179,192-194
+Package.swift
+  s_321ba37b581bb5::t_f318657ffdfe02 19,28,40,46-48
+Sources/OpusLossGen/LossGenerator.swift
+  s_321ba37b581bb5::t_cf873c8619f9d1 1-40
+Sources/lossgen_demo/main.swift
+  s_321ba37b581bb5::t_8306ee4d9ee3c9 5,21-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b4003ce1ae221a9a1962e6fdf29f11397a0625ea",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
