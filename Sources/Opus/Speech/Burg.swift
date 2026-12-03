@@ -6,7 +6,7 @@ extension LPCNetAnalysis {
     package static func burgCepstrum(_ samples: [Float]) -> [Float] {
         func half(_ pcm: ArraySlice<Float>) -> [Float] {
             let x = zip(pcm.dropFirst(),pcm).map { $0-0.85*$1 }
-            let (coefficients, residual) = burg(x)
+            let (coefficients, residual) = SILKLinearPrediction.burg(x, order: 16, blocks: 1, minimumInverseGain: 0.001)
             var signal = [ComplexPair](repeating: .zero,count: 320)
             signal[0].x = 1
             for i in 0..<16 { signal[i+1].x = Float(-Double(coefficients[i])*pow(0.995,Double(i+1))) }
@@ -34,68 +34,6 @@ extension LPCNetAnalysis {
         }
         let pair = zip(half(samples[..<80]),half(samples[80...]))
         return pair.map { 0.5*($0+$1) }+pair.map { $0-$1 }
-    }
-
-    private static func burg(_ x: [Float]) -> ([Float],Float) {
-        let n = x.count, order = 16
-        let energy = x.reduce(0.0) { $0 + Double($1)*Double($1) }
-        var first = (1...order).map { lag in
-            (lag..<n).reduce(0.0) { $0+Double(x[$1])*Double(x[$1-lag]) }
-        }
-        var last = first, forward = [Double](repeating: 0,count: order+1), backward = forward
-        var ar = [Double](repeating: 0,count: order), inverseGain = 1.0, limited = false
-        forward[0] = energy+Double(Float(1e-5))*energy+Double(Float(1e-9))
-        backward[0] = forward[0]
-        for i in 0..<order {
-            var left = Double(x[i]), right = Double(x[n-i-1])
-            for k in 0..<i {
-                first[k] -= Double(x[i]*x[i-k-1])
-                last[k] -= Double(x[n-i-1]*x[n-i+k])
-                left += Double(x[i-k-1])*ar[k]
-                right += Double(x[n-i+k])*ar[k]
-            }
-            for k in 0...i {
-                forward[k] -= left*Double(x[i-k])
-                backward[k] -= right*Double(x[n-i+k-1])
-            }
-            left = first[i]; right = last[i]
-            for k in 0..<i {
-                left += last[i-k-1]*ar[k]
-                right += first[i-k-1]*ar[k]
-            }
-            forward[i+1] = left; backward[i+1] = right
-            var numerator = right, f = forward[0], b = backward[0]
-            for k in 0..<i {
-                numerator += backward[i-k]*ar[k]
-                f += forward[k+1]*ar[k]; b += backward[k+1]*ar[k]
-            }
-            var reflection = -2*numerator/(f+b)
-            let newGain = inverseGain*(1-reflection*reflection)
-            let minimum = Double(Float(0.001))
-            if newGain <= minimum {
-                reflection = (numerator > 0 ? -1 : 1)*sqrt(1-minimum/inverseGain)
-                inverseGain = minimum; limited = true
-            } else { inverseGain = newGain }
-            for k in 0..<(i+1)/2 {
-                let j = i-k-1, a = ar[k], b = ar[j]
-                ar[k] = a+reflection*b; ar[j] = b+reflection*a
-            }
-            ar[i] = reflection
-            if limited { break }
-            for k in 0...i+1 {
-                let old = forward[k]
-                forward[k] += reflection*backward[i-k+1]
-                backward[i-k+1] += reflection*old
-            }
-        }
-        let residual: Double
-        if limited {
-            residual = (energy-x.prefix(order).reduce(0.0) { $0+Double($1)*Double($1) })*inverseGain
-        } else {
-            let e = zip(forward.dropFirst(),ar).reduce(forward[0]) { $0+$1.0*$1.1 }
-            residual = e-Double(Float(1e-5))*energy*ar.reduce(1.0) { $0+$1*$1 }
-        }
-        return (ar.map { Float(-$0) },max(0,Float(residual)))
     }
 }
 #endif

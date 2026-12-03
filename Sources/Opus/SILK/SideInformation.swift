@@ -45,16 +45,7 @@ struct SILKFrame {
             else if index == 8 { index += coder.silkSymbol(T.NLSF_EXT_iCDF) }
             residual.append(index - 4)
         }
-        let cb = wide ? T.NLSF_CB1_WB_Q8 : T.NLSF_CB1_NB_MB_Q8
-        let weights = wide ? T.NLSF_CB1_WB_Wght_Q9 : T.NLSF_CB1_Wght_Q9
-        var output = 0
-        for i in residual.indices.reversed() {
-            let q = residual[i] * 1024 - residual[i].signum()*102
-            output = ((output*pred[i]) >> 8) + ((q * (wide ? 9830 : 11796)) >> 16)
-            let k = first*order+i
-            residual[i] = max(0, min(32767, cb[k]*128 + (output << 14)/weights[k]))
-        }
-        frequencies = SILKLinearPrediction.stabilize(residual, spacing: wide ? T.NLSF_DELTA_MIN_WB_Q15 : T.NLSF_DELTA_MIN_NB_MB_Q15)
+        frequencies = SILKSpectralQuantizer.reconstruct(first: first, symbols: residual, prediction: pred)
         interpolation = subframes == 4 ? coder.silkSymbol(T.NLSF_interpolation_factor_iCDF) : 4
         if type == 2 {
             let delta = coding == .conditional && previousType == 2 ? coder.silkSymbol(T.pitch_delta_iCDF) : 0

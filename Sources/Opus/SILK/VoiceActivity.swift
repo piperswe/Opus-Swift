@@ -25,7 +25,7 @@ struct SILKVoiceActivity {
         return (low,high)
     }
 
-    private static func logQ7(_ value: Int) -> Int {
+    static func logQ7(_ value: Int) -> Int {
         let bits = UInt32(value), zeros = bits.leadingZeroBitCount
         let fraction = Int(((bits << zeros) >> 24) & 127)
         return (31-zeros)*128+fraction+((fraction*(128-fraction)*179) >> 16)

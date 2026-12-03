@@ -614,9 +614,9 @@ extension OpusEncoder {
 
     @_spi(CCompatibility) public static var storageWords: Int {
         #if DRED
-        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+7)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
+        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+7)+CELTPrefilter.storageWords+26+84+240+2+64+2+384+321+1+RedundancyEncoder.storageWords
         #else
-        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+7)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
+        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+7)+CELTPrefilter.storageWords+26+84+240+2+64+2+384+321
         #endif
     }
 
@@ -641,6 +641,7 @@ extension OpusEncoder {
         for detector in speech.activity { data += detector.state() }
         data += highpass.map(\.bitPattern)
         data += speech.memory.flatMap { $0 }.map(\.bitPattern)
+        data += speech.analysisMemory.flatMap { $0 }.map(\.bitPattern)
         data += speech.gainIndex.map(UInt32.init)
         data += delay.map(\.bitPattern)
         data += repeatElement(0,count: 384-delay.count)
@@ -700,6 +701,7 @@ extension OpusEncoder {
         }
         highpass = floats(4)
         speech.memory = [floats(16),floats(16)]
+        speech.analysisMemory = [floats(16),floats(16)]
         speech.gainIndex = [Int(words[cursor]),Int(words[cursor+1])]; cursor += 2
         delay = Array(floats(384).prefix(delay.count))
         let previousCount = Int(words[cursor]); cursor += 1
