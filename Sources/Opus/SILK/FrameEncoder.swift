@@ -411,9 +411,10 @@ struct SILKFrameEncoder: Sendable {
             let pitchWindow = frames[ch].window.dropLast(3*rate)
             #if FixedPoint
             let fixedPitch = SILKFixedPitchAnalysis.filter(pitchWindow.map(Int.init), rate: rate, complexity: complexity)
-            let pitch = (gain: Float(fixedPitch.gainQ16)/65536, residual: fixedPitch.residual.map(Float.init))
+            let pitchGain = Float(fixedPitch.gainQ16)/65536
             #else
             let pitch = SILKPitchAnalysis.filter(Array(pitchWindow), rate: rate, complexity: complexity)
+            let pitchGain = pitch.gain
             #endif
             let reset = firstFrame || (ch == 1 && previousMidOnly)
             let blocks = target.count/(5*rate)
@@ -439,19 +440,27 @@ struct SILKFrameEncoder: Sendable {
                                                     firstThreshold: Float(firstQ16)/65536, finalThreshold: threshold)
                 #endif
                 if search.correlation > 0 {
+                    #if FixedPoint
+                    let ltp = SILKLongTermPrediction.analyzeFixed(fixedPitch.residual, rate: rate, lags: search.lags, previousLogGain: pitchHistory[ch].logGain)
+                    #else
                     let ltp = SILKLongTermPrediction.analyze(pitch.residual, rate: rate, lags: search.lags, previousLogGain: pitchHistory[ch].logGain)
+                    #endif
                     let snr = SILKNoiseGains.targetSNR(rate: rate, bitrate: rates[ch], blocks: blocks)
                     let packetLoss = loss*packet.count
                     let effectiveLoss = packet.fecMasks[ch] != 0 ? 2+packetLoss*packetLoss/100 : packetLoss
+                    #if FixedPoint
+                    let scale = SILKLongTermPrediction.scaleIndex(gainQ7: Int(ltp.gainDB*128), loss: effectiveLoss, snrQ7: snr)
+                    #else
                     let strength = Int(ltp.gainDB)*effectiveLoss
                     let scale = (strength > SILKLinearPrediction.linearGain(2900-snr) ? 1 : 0)
                               + (strength > SILKLinearPrediction.linearGain(3900-snr) ? 1 : 0)
+                    #endif
                     voice = .init(pitch: search, ltp: ltp, scaleIndex: coding.encodesScale ? scale : 0)
                 }
             }
             let noise = SILKNoiseGains.analyze(frames[ch].window, rate: rate, complexity: complexity,
                                                bitrate: rates[ch], cbr: cbr, activity: activityLevels[ch],
-                                               bandQuality: activityResults[ch].quality, predictionGain: pitch.gain, previousTilt: smoothedTilt[ch],
+                                               bandQuality: activityResults[ch].quality, predictionGain: pitchGain, previousTilt: smoothedTilt[ch],
                                                pitch: voice?.pitch, previousHarmonic: pitchHistory[ch].harmonic)
             smoothedTilt[ch] = noise.shaping.tilt.last!
             pitchHistory[ch] = PitchHistory(lag: voice?.pitch.lags.last ?? 0, logGain: voice?.ltp.sumLogGain ?? 0,
@@ -461,7 +470,11 @@ struct SILKFrameEncoder: Sendable {
                                                voice: voice, window: frames[ch].window)
             let offset: Int
             if let voice {
+                #if FixedPoint
+                offset = Int(voice.ltp.gainDB*128)+(tilt >> 8) > 128 ? 0 : 1
+                #else
                 offset = voice.ltp.gainDB+Float(tilt)/32768 > 1 ? 0 : 1
+                #endif
             } else {
                 #if FixedPoint
                 offset = SILKFixedPitchAnalysis.unvoicedOffset(fixedPitch.residual, rate: rate)

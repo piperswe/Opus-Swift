@@ -49,6 +49,59 @@ enum SILKLongTermPrediction {
         return Statistics(matrix: matrix.map(quantize), vector: vector.map(quantize))
     }
 
+    #if FixedPoint
+    // silk_corrMatrix_FIX starts its diagonal with pairwise scaled energy. Each
+    // successive column removes the outgoing sample and adds the incoming one.
+    private static func fixedStatistics(_ signal: [Int], start: Int, length: Int, lag: Int) -> Statistics {
+        let first = start-lag+2
+        let target = SILKConcealment.power(Array(signal[start..<start+length+5]))
+        let basis = SILKConcealment.power(Array(signal[first-4..<first+length]))
+        let commonShift = max(target.shift, basis.shift)
+        let targetEnergy = target.value >> (commonShift-target.shift)
+        let basisEnergy = basis.value >> (commonShift-basis.shift)
+        let scale = max(targetEnergy, 1+((basisEnergy*1966) >> 16))
+        func product(_ a: Int, _ b: Int, _ shift: Int) -> Int {
+            (signal[a]*signal[b]) >> shift
+        }
+        var diagonal = basis.value
+        for i in first-4..<first { diagonal -= product(i, i, basis.shift) }
+        var matrix = [Int](repeating: 0, count: 25), vector = [Int](repeating: 0, count: 5)
+        for d in 0..<5 {
+            var sum = 0
+            for i in 0..<length { sum += product(first-d+i, start+i, commonShift) }
+            vector[d] = (sum << 17)/scale
+            if d == 0 {
+                sum = diagonal
+            } else {
+                sum = 0
+                for i in 0..<length { sum += product(first+i, first+i-d, basis.shift) }
+            }
+            for j in 0..<5-d {
+                if j > 0 {
+                    let a = first-j, b = a+length
+                    sum += product(a, a-d, basis.shift)-product(b, b-d, basis.shift)
+                }
+                let scaled = ((sum >> (commonShift-basis.shift)) << 17)/scale
+                matrix[5*j+j+d] = scaled
+                matrix[5*(j+d)+j] = scaled
+            }
+        }
+        return Statistics(matrix: matrix, vector: vector)
+    }
+
+    static func scaleIndex(gainQ7: Int, loss: Int, snrQ7: Int) -> Int {
+        let strength = gainQ7*loss
+        return (strength > SILKLinearPrediction.linearGain(3796-snrQ7) ? 1 : 0)
+             + (strength > SILKLinearPrediction.linearGain(4796-snrQ7) ? 1 : 0)
+    }
+
+    static func analyzeFixed(_ residual: [Int], rate: Int, lags: [Int], previousLogGain: Int) -> Result {
+        let length = 5*rate
+        let stats = lags.enumerated().map { fixedStatistics(residual, start: 20*rate+$0.offset*length, length: length, lag: $0.element) }
+        return quantize(stats, length: length, previousLogGain: previousLogGain)
+    }
+    #endif
+
     private static func saturatingCost(_ a: Int, _ b: Int) -> Int {
         let sum = Int32(truncatingIfNeeded: a+b)
         return sum < 0 ? Int(Int32.max) : Int(sum)
@@ -76,8 +129,12 @@ enum SILKLongTermPrediction {
     }
 
     static func analyze(_ residual: [Float], rate: Int, lags: [Int], previousLogGain: Int) -> Result {
-        let blocks = lags.count, length = 5*rate
+        let length = 5*rate
         let stats = lags.enumerated().map { statistics(residual, start: 20*rate+$0.offset*length, length: length, lag: $0.element) }
+        return quantize(stats, length: length, previousLogGain: previousLogGain)
+    }
+
+    private static func quantize(_ stats: [Statistics], length: Int, previousLogGain: Int) -> Result {
         var result = Result(), bestCost = Int(Int32.max), totalEnergy = 0
         for book in books.indices {
             var sum = previousLogGain, cost = 0, indices = [Int]()
@@ -97,7 +154,7 @@ enum SILKLongTermPrediction {
             }
         }
         // The release derives the reported prediction gain from the final codebook's energy.
-        result.gainDB = Float(-3*(SILKVoiceActivity.logQ7(totalEnergy/blocks)-1920))/128
+        result.gainDB = Float(-3*(SILKVoiceActivity.logQ7(totalEnergy/stats.count)-1920))/128
         result.coefficients = result.indices.map { i in books[result.periodicity][5*i..<5*i+5].map { Float($0)/128 } }
         return result
     }

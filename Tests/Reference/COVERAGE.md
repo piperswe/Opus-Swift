@@ -117,6 +117,8 @@ The fixed-point CELT packet checks exercise 48 kHz mono and stereo at 96 kbit/s.
 
 The fixed-point SILK fixtures check 528 pitch-whitening frames and 720 pitch-search frames across all three internal sample rates and both frame durations. `fixed-silk-pitch.c` records the Q16 gain, every residual sample via its fingerprint, and the offset selected by the release noise shaper. `fixed-silk-search.c` carries the previous lag and Q15 correlation between frames and records the chosen contour and subframe lags.
 
+`fixed-silk-ltp.c` compares the fixed long-term predictor codebook, five-tap vector indices, cumulative log gain, prediction gain, and loss-dependent state scaling across 768 frames.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

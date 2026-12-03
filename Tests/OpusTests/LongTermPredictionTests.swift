@@ -34,4 +34,31 @@ final class LongTermPredictionTests: XCTestCase {
             sum = result.sumLogGain
         }
     }
+    #if FixedPoint
+    func testFixedLongTermPredictorsAndScale() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-silk-ltp", withExtension: "txt", subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(rows.count, 768)
+        var seed: UInt32 = 42, sum = 0
+        for row in rows {
+            let values = row.split(separator: " ").compactMap { Int($0) }
+            let rate = values[0], blocks = values[1], frame = values[2]
+            if frame == 0 { seed = 42; sum = 0 }
+            let period = rate*(3+frame%14)
+            let signal = (0..<(20+5*blocks)*rate+5).map { i in
+                seed = 1664525 &* seed &+ 1013904223
+                let noise = Int(Int16(truncatingIfNeeded: seed >> 16))
+                return frame%7 == 0 ? noise : noise/(4+frame%16)+18000*(i%period)/period-9000
+            }
+            let lags = (0..<blocks).map { period+(frame+$0)%3-1 }
+            let result = SILKLongTermPrediction.analyzeFixed(signal, rate: rate, lags: lags, previousLogGain: sum)
+            let loss = (frame%31)*(1+frame%3)
+            let scale = SILKLongTermPrediction.scaleIndex(gainQ7: Int(result.gainDB*128), loss: frame%2 == 1 ? 2+loss*loss/100 : loss,
+                                                         snrQ7: 128*(10+frame%30))
+            XCTAssertEqual([result.periodicity,result.sumLogGain,Int(result.gainDB*128),scale]+result.indices, Array(values.dropFirst(3)), String(row))
+            sum = result.sumLogGain
+        }
+    }
+    #endif
+
 }
