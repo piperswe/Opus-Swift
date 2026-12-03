@@ -1,0 +1,43 @@
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_89c564d66ab14a 20-22
+Sources/Opus/Analysis/EncoderInputFilter.swift
+  s_321ba37b581bb5::t_993729d487b86d 1-59
+Sources/Opus/SILK/BandwidthTransition.swift
+  s_321ba37b581bb5::t_993729d487b86d 41-63
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_993729d487b86d 251
+Tests/OpusTests/Fixtures/encoder-filter-float.txt
+  s_321ba37b581bb5::t_993729d487b86d 1-160
+Tests/OpusTests/Fixtures/encoder-filter-fixed.txt
+  s_321ba37b581bb5::t_993729d487b86d 1-160
+Tests/Reference/encoder-input-filter.c
+  s_321ba37b581bb5::t_993729d487b86d 1-45
+Tests/OpusTests/EncoderInputFilterTests.swift
+  s_321ba37b581bb5::t_89c564d66ab14a 1-61
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_89c564d66ab14a 9-11
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_993729d487b86d 34,184,245-246,248-255,295,404-405,604,703-705,707,1039,1136
+README.md
+  s_321ba37b581bb5::t_bfdbea9ab4c656 5
+Tests/OpusTests/UpstreamEncoderTests.swift
+  s_321ba37b581bb5::t_1dd28645d9e2a2 72,120
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_3eb9c3bc4d63c6 38-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "19b2dcbf2ddc4227410adcd6fdf2e778f2386a45",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
