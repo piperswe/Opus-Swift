@@ -112,6 +112,8 @@ After sharing the faded prefill history between SILK and CELT and clearing energ
 
 Clearing SILK low-pass delay elements on an internal sample-rate change and limiting DRED voice detection to complete 40 ms windows resolves the final four differences. All **399,055 packets and final entropy ranges across all 200 configurations** match the scalar floating-point release on macOS arm64. Full verification runs the expanded DRED comparison on both hosts. The independent `speech-corpus.c --active-filter` case changes the bitrate to 6 kbit/s and the packet duration to 40 ms during an active bandwidth transition. Both arithmetic builds match all 80 reference records.
 
+The default floating-point corpus contains a different set of 200 configurations because this build makes no DRED control or recovery draws. All **422,206 packets and final entropy ranges** match the scalar release on macOS arm64. Clearing pending SILK LBRR frames on prediction reset corrected configurations 13, 35, 165 and 166. Preserving the scalar subtraction order in CELT coarse-energy quantization corrected two fine-energy bits in configuration 57, at frames 541 and 544. Full verification runs both the default and DRED comparisons. The independent `speech-corpus.c --fec-reset` checks 192 packets and final ranges per arithmetic configuration while switching prediction dependency with FEC active.
+
 ### Encoder regression cases
 
 | `tests/opus_encode_regressions.c` | `EncoderRegressionTests` |

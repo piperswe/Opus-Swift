@@ -26,6 +26,10 @@ final class EncoderTests: XCTestCase {
         try compareSpeechCorpus("reduced-dependency", periodic: true, reducedDependency: true)
     }
 
+    func testReducedDependencyClearsPendingInBandFEC() throws {
+        try compareSpeechCorpus("speech-fec-reset", periodic: true, fec: true, reducedDependency: true)
+    }
+
     private func compareSpeechCorpus(_ fixture: String, periodic: Bool, fec: Bool = false, varied: Bool = false, reducedDependency: Bool = false) throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture, withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
@@ -136,6 +140,18 @@ final class EncoderTests: XCTestCase {
         }
         XCTAssertEqual(cursor, bytes.count)
     }
+
+    #if !FixedPoint
+    func testCELTResidualAtFineEnergyBoundary() {
+        let coarse = CoarseEnergy(coder: RangeEncoder(capacity: 100),
+                                  old: [0, Float(bitPattern: 0xc0c55810)],
+                                  target: [-3, Float(bitPattern: 0xc0372435)],
+                                  bands: 0..<2, bandCount: 2, channels: 1, lm: 2,
+                                  budget: 800, capacity: 100, intra: false)
+        XCTAssertEqual(coarse.error[1], 7.0/256.0)
+        XCTAssertEqual(Int((coarse.error[1]+0.5)*256), 135)
+    }
+    #endif
 
     func testCELTEnergiesWhenBandwidthExpands() throws {
         var encoder = try OpusEncoder(sampleRate: 16000, channels: 2, bitrate: 56000, application: .restrictedLowDelay)

@@ -44,11 +44,12 @@ cmp Tests/OpusTests/Fixtures/fixed-transforms.txt "$tmp/hashes"
 "$tmp/custom" -d 44100 2 256 < Tests/OpusTests/Fixtures/custom.bit > "$tmp/fixed.pcm"
 cmp Tests/OpusTests/Fixtures/custom-fixed.pcm "$tmp/fixed.pcm"
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/speech-corpus.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference-speech"
-for fixture in unvoiced voiced redundant-speech long-speech reduced-dependency speech-bandwidth-switch speech-active-filter; do
+for fixture in unvoiced voiced redundant-speech long-speech reduced-dependency speech-bandwidth-switch speech-active-filter speech-fec-reset; do
     case "$fixture" in
         unvoiced) "$tmp/reference-speech" > "$tmp/speech.bit" ;;
         voiced) "$tmp/reference-speech" --periodic > "$tmp/speech.bit" ;;
         redundant-speech) "$tmp/reference-speech" --fec > "$tmp/speech.bit" ;;
+        speech-fec-reset) "$tmp/reference-speech" --fec-reset > "$tmp/speech.bit" ;;
         speech-active-filter) "$tmp/reference-speech" --active-filter > "$tmp/speech.bit" ;;
         speech-bandwidth-switch) "$tmp/reference-speech" --bandwidth-switch > "$tmp/speech.bit" ;;
         reduced-dependency) "$tmp/reference-speech" --reduced-dependency > "$tmp/speech.bit" ;;

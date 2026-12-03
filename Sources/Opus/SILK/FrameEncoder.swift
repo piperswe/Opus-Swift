@@ -250,7 +250,9 @@ struct SILKFrameEncoder: Sendable {
         let blockCount = max(1,duration/20), blockSize = pcm.count/blockCount
         var packet = Packet(coder: RangeEncoder(capacity: capacity), count: blockCount)
         var header: UInt8 = 0
-        let old = pendingFEC.count == blockCount && inputChannels == channels && self.internalRate == internalRate ? pendingFEC : []
+        // enc_API clears LBRR flags on the first frame after a prediction reset.
+        let old = hasEncodedFrame && pendingFEC.count == blockCount && inputChannels == channels
+            && self.internalRate == internalRate ? pendingFEC : []
         pendingFEC = []
         for block in 0..<blockCount {
             let start = block*blockSize

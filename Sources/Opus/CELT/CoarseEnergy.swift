@@ -31,8 +31,10 @@ struct CoarseEnergy {
                 let bound = max(-28672,old-Int(decay*1024))
                 if q < 0 && x < bound { q = min(0,q+((bound-x) >> 10)) }
                 #else
-                let base = coef*max(-9,energies[k])+prediction[ch]
-                let delta = target[k]-base
+                let priorBand = coef*max(-9,energies[k])
+                let base = priorBand+prediction[ch]
+                // Separate the subtractions to keep the release's rounding at fine-energy boundaries.
+                let delta = target[k]-priorBand-prediction[ch]
                 var q = Int(floor(delta+0.5))
                 let bound = max(-28,energies[k])-decay
                 if q < 0 && target[k] < bound { q = min(0,q+Int(bound-target[k])) }
@@ -64,7 +66,7 @@ struct CoarseEnergy {
                 #else
                 error[k] = delta-Float(q)
                 energies[k] = base+Float(q)
-                prediction[ch] += Float(q)-beta*Float(q)
+                prediction[ch] = prediction[ch]+Float(q)-beta*Float(q)
                 #endif
             }
         }

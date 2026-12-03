@@ -80,8 +80,9 @@ int main(int argc, char **argv) {
         return ferror(stdout);
     }
     int varied = argc == 2 && !strcmp(argv[1],"--long-fec");
-    int fec = varied || (argc == 2 && !strcmp(argv[1],"--fec"));
-    int reduced_dependency = argc == 2 && !strcmp(argv[1],"--reduced-dependency");
+    int fec_reset = argc == 2 && !strcmp(argv[1],"--fec-reset");
+    int fec = fec_reset || varied || (argc == 2 && !strcmp(argv[1],"--fec"));
+    int reduced_dependency = fec_reset || (argc == 2 && !strcmp(argv[1],"--reduced-dependency"));
     int periodic = fec || reduced_dependency || (argc == 2 && !strcmp(argv[1],"--periodic"));
     if (argc != 1 && !periodic) return 2;
     for (int channels=1; channels<=2; channels++) for (int vbr=0; vbr<=1; vbr++) {
