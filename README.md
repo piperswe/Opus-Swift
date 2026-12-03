@@ -43,6 +43,7 @@ The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 
 - [x] Pass the hosted Apple release tests, downstream client build, optional feature tests, and builds for the iOS, tvOS, watchOS and visionOS simulators. [Apple job](https://github.com/piperswe/Opus-Swift/actions/runs/47185974190/job/144537904300)
 - [x] Match the release’s `opus_compare` arguments, file diagnostics and piped PCM handling. All 16 CLI cases and 30 quality-score comparisons pass on macOS arm64 and pinned Linux x86-64. [Reference comparison](Tests/Reference/check-compare.py)
 - [x] Match multistream and projection recovery for short FEC buffers and oversized PCM buffers. The C client copies live decoders, destroys the originals and checks both PCM types at all five sample rates. [Reference client](Tests/Reference/multistream-client.c)
+- [x] Verify all six public C headers against the release archive and all four offline neural model files against regenerated weights. [Resource sizes and checksums](Tests/Reference/COVERAGE.md#bundled-release-assets)
 - [ ] Run the complete acceptance command on the release candidate, including macOS and Linux, all 120 decoder-vector cases per arithmetic configuration, simulator builds, the downstream client, C callers, feature configurations and CLI comparisons.
 
 ### Published milestones

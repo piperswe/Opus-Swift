@@ -234,3 +234,14 @@ The reference comparisons use separate fixed-point and floating-point neural bui
 `dred-fixture.c` generates the packet and feature values in `dred.packet` and `dred.txt`. `dred-encoder-fixture.c` produces `redundancy.bit`, 120 records from the recurrent redundancy encoder at all five rates and both channel counts. Each record has a one-byte length and raw extension data. Ordinary Swift tests consume these fixtures offline.
 
 `verify-neural.sh BUILT_FEATURE_REFERENCE SWIFT_BIN NATIVE_BIN` links `dnn/nnet_default.c` with the architecture-specific activation and matrix paths disabled. It compares 10,000 loss-generator decisions, the three FARGAN demo modes, the three inference modes of `dump_data`, six combinations of concealment and enhancement, and independent copies of live C state. In full mode it also runs the unmodified upstream DRED test against the Swift library. For `dump_data -train`, `-btrain`, and `-ptrain`, the reference wrapper sets the release program's random seed to 42. The Swift tool accepts the same seed through `OPUS_TRAINING_SEED` and uses its process ID by default. The normal comparison checks the first 3,072 frames, including a gain change and speech-file rewinds. Full verification runs each tool to normal exit after 5,000,000 frames per mode and checks the entire feature and delayed PCM files.
+
+### Bundled release assets
+
+`model-fixtures.py` reproduced all four bundled model files byte for byte from the pinned 1.5.2 inputs. The six headers in `Native/Sources/OpusC/include` also match the archive’s `include/*.h` byte for byte.
+
+| Swift resource under `Sources/` | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `OpusDeepPLCWeights/weights.bin` | 1,432,768 | `2f257b530d61bc977dfdbfc1d7b5f6e2df775b88edcff65b55d73e22e22ccbdb` |
+| `OpusDREDWeights/weights.bin` | 1,847,104 | `abd603c574f580ed470d0c6e0a75b0514b03a76b0162e6db53d67c5e7407a5db` |
+| `OpusOSCEWeights/weights.bin` | 1,573,440 | `6d7cab7577464e773e91ff0b265b588d97c2bc71592a8b8c7147116842d9f71c` |
+| `OpusLossGen/lossgen.bin` | 10,816 | `33627584e9628e2edc76f73b536f3e614c8e5f567110d2d5f537d4b4959d39a3` |
