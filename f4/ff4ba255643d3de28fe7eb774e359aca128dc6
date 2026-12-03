@@ -1,0 +1,39 @@
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_a1a8435a36b76f 31,158,403,459-460,476,480-485,771,801,885-886
+Tests/Reference/input-fade.c
+  s_321ba37b581bb5::t_905f19b32eddd5 1-41
+Tests/OpusTests/Fixtures/input-fade.txt
+  s_321ba37b581bb5::t_905f19b32eddd5 1-80
+Sources/Opus/CELT/InputFade.swift
+  s_321ba37b581bb5::t_75a6abe11b9fb3 1-48
+Tests/OpusTests/EncoderModeTests.swift
+  s_321ba37b581bb5::t_35ee63a203569e 6-32
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_80de24719ea7b7 34-36
+Tests/Reference/COVERAGE.md
+  s_b8dada547bbe5a::t_5c96142d7824d1 96-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f4ff4ba255643d3de28fe7eb774e359aca128dc6",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_b8dada547bbe5a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a45-3574-7840-a781-f5b63f1c2b57",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
