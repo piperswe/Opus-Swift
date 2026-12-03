@@ -204,6 +204,15 @@ extension SILKNoiseGains {
         }
     }
 
+    static func decode(_ index: Int, absolute: Bool, last: inout Int) -> Int {
+        if absolute { last = max(index, last-16) }
+        else {
+            let delta = index-4, threshold = 8+last
+            last = min(63, max(0, last + delta + max(0,delta-threshold)))
+        }
+        return SILKNoiseGains.levelQ16(last)
+    }
+
     static func levelQ16(_ index: Int) -> Int {
         SILKLinearPrediction.linearGain(2090+((1907825*index) >> 16))
     }

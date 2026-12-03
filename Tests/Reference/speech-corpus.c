@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void word(uint32_t value) {
@@ -10,7 +11,8 @@ static void word(uint32_t value) {
 }
 
 int main(int argc, char **argv) {
-    int periodic = argc == 2 && !strcmp(argv[1],"--periodic");
+    int fec = argc == 2 && !strcmp(argv[1],"--fec");
+    int periodic = fec || (argc == 2 && !strcmp(argv[1],"--periodic"));
     if (argc != 1 && !periodic) return 2;
     for (int channels=1; channels<=2; channels++) for (int vbr=0; vbr<=1; vbr++) {
         for (int complexity=0; complexity<=10; complexity+=10) {
@@ -20,6 +22,13 @@ int main(int argc, char **argv) {
             assert(!opus_encoder_ctl(e,OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_WIDEBAND)));
             assert(!opus_encoder_ctl(e,OPUS_SET_VBR(vbr)) && !opus_encoder_ctl(e,OPUS_SET_BITRATE(24000*channels)));
             assert(!opus_encoder_ctl(e,OPUS_SET_COMPLEXITY(complexity)));
+            if (fec) {
+                assert(!opus_encoder_ctl(e,OPUS_SET_INBAND_FEC(1)));
+                assert(!opus_encoder_ctl(e,OPUS_SET_PACKET_LOSS_PERC(25)));
+            }
+            int state_bytes = opus_encoder_get_size(channels);
+            OpusEncoder *copy = fec ? malloc(state_bytes) : NULL;
+            assert(!fec || copy);
             uint32_t seed=42;
             for (int frame=0; frame<24; frame++) {
                 opus_int16 pcm[640]; unsigned char packet[1276]; opus_uint32 range;
@@ -29,11 +38,19 @@ int main(int argc, char **argv) {
                     int time=frame*320+i/channels;
                     pcm[i]=periodic ? 160*(time%109-54)+noise/12 : noise/2;
                 }
+                if (fec) memcpy(copy,e,state_bytes);
                 int bytes=opus_encode(e,pcm,320,packet,sizeof(packet));
                 assert(bytes>0 && packet[0]<96 && !opus_encoder_ctl(e,OPUS_GET_FINAL_RANGE(&range)));
+                if (fec) {
+                    unsigned char duplicate[1276]; opus_uint32 copy_range;
+                    assert(opus_encode(copy,pcm,320,duplicate,sizeof(duplicate))==bytes);
+                    assert(!memcmp(packet,duplicate,bytes));
+                    assert(!opus_encoder_ctl(copy,OPUS_GET_FINAL_RANGE(&copy_range)) && range==copy_range);
+                }
                 word(bytes); word(range);
                 assert(fwrite(packet,1,bytes,stdout)==(size_t)bytes);
             }
+            free(copy);
             opus_encoder_destroy(e);
         }
     }

@@ -427,25 +427,38 @@ public struct OpusEncoder: Sendable {
         }
         if voice && frequency*size*8 < 15000 { selected = min(selected, OpusBandwidth.wide.rawValue) }
         if let layout { selected = layout.bandwidth.rawValue }
+        var useFEC = false
+        if voice && inBandFEC && expectedLossPercent > 0 {
+            let rates = [12000,14000,16000,20000,22000]
+            let initial = selected
+            while true {
+                let index = Int(selected-OpusBandwidth.narrow.rawValue)
+                let threshold = rates[index]+(speech.fecEnabled ? -1000 : 1000)
+                let adjusted = (threshold*(125-min(25,expectedLossPercent))*655) >> 16
+                if equivalentRate > adjusted { useFEC = true; break }
+                if expectedLossPercent <= 5 || index == 0 { selected = initial; break }
+                selected -= 1
+            }
+        }
         let bandwidth = selected == OpusBandwidth.medium.rawValue ? 1 : max(0,Int(selected-OpusBandwidth.medium.rawValue))
         let end = [13,17,19,21][bandwidth], capacity = size-1
         if voice {
             let hybrid = bandwidth >= 2
-            let speechRate = selected == OpusBandwidth.narrow.rawValue ? 8 : (selected == OpusBandwidth.medium.rawValue ? 12 : 16)
+            let desiredSpeechRate = selected == OpusBandwidth.narrow.rawValue ? 8 : (selected == OpusBandwidth.medium.rawValue ? 12 : 16)
+            let speechRate = !hybrid && speech.internalRate != 0 && !speech.switchAllowed ? speech.internalRate : desiredSpeechRate
             let speechPCM = channels == codedChannels ? speechInput : stride(from: 0,to: speechInput.count,by: 2).map { (speechInput[$0]+speechInput[$0+1])*0.5 }
             let space = variableBitrate ? maximum : size
             let extra = switchingToCELT || switchingFromCELT ? control.redundancyBytes(capacity: space, channels: codedChannels) : 0
             let available = max(0,space-1-extra)
             let desired = max(0,min(space-extra,actualRate/(8*frequency))-1)*8*frequency
             let band: OpusBandwidth = bandwidth == 3 ? .full : .superwide
-            let fecEnabled = inBandFEC && expectedLossPercent > 0
             let speechBits = hybrid ? EncoderRate.hybridSpeechRate(total: desired, channels: codedChannels, bandwidth: band,
-                                                                  vbr: variableBitrate, fec: fecEnabled) : desired
+                                                                  vbr: variableBitrate, fec: useFEC) : desired
             var maxBits = available*8 - (extra == 0 ? 0 : (hybrid ? 21 : 1))
             if hybrid {
                 if variableBitrate {
                     maxBits = EncoderRate.hybridSpeechRate(total: maxBits*frequency, channels: codedChannels, bandwidth: band,
-                                                          vbr: true, fec: fecEnabled)/frequency
+                                                          vbr: true, fec: useFEC)/frequency
                 } else {
                     let other = max(0,maxBits-speechBits/frequency)
                     maxBits -= other*3/4
@@ -468,12 +481,12 @@ public struct OpusEncoder: Sendable {
             }
             let original = speech
             do {
-                let wantsFEC = inBandFEC && expectedLossPercent > 0
                 let coded: (UInt8,RangeEncoder)
                 do {
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: wantsFEC,loss: expectedLossPercent)
-                } catch OpusError.bufferTooSmall where wantsFEC {
+                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: useFEC,loss: expectedLossPercent)
+                } catch OpusError.bufferTooSmall where useFEC {
                     speech = original
+                    speech.pendingFEC = [nil,nil]
                     coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: false,loss: expectedLossPercent)
                 }
                 let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
@@ -858,11 +871,11 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 4+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
+        let analysisWords = 8+2*SILKEncodedFrame.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
         #if DRED
-        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+321+1+RedundancyEncoder.storageWords
+        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1+1+RedundancyEncoder.storageWords
         #else
-        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+321
+        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1
         #endif
     }
 
@@ -913,9 +926,7 @@ extension OpusEncoder {
         data += speech.gainIndex.map(UInt32.init)
         data += inputHistory.map(\.bitPattern)
         data += repeatElement(0,count: 960-inputHistory.count)
-        data.append(UInt32(speech.previousMid.count))
-        data += speech.previousMid.map(\.bitPattern)
-        data += repeatElement(0,count: 320-speech.previousMid.count)
+        data.append(speech.hasEncodedFrame ? 1 : 0)
         #if DRED
         data.append(UInt32(redundancyDuration))
         if var redundancy {
@@ -923,6 +934,10 @@ extension OpusEncoder {
             redundancy.archive(&archive); data += archive.output
         }
         #endif
+        data += [speech.fecEnabled ? 1 : 0,UInt32(speech.fecBits),speech.switchAllowed ? 1 : 0,UInt32(speech.timeSinceSwitchAllowed)]
+        for pending in speech.pendingFEC {
+            data += pending?.words ?? [UInt32](repeating: 0,count: SILKEncodedFrame.storageWords)
+        }
         data += [UInt32(bitPattern: Int32(vbr.reservoir)),UInt32(bitPattern: Int32(vbr.drift)),UInt32(vbr.frames),allocationHistory.stereoSaving.bitPattern]
         data.append(tonality == nil ? 0 : 1)
         if let tonality { data += tonality.save() }
@@ -1015,8 +1030,7 @@ extension OpusEncoder {
         cursor += 4
         speech.gainIndex = [Int(words[cursor]),Int(words[cursor+1])]; cursor += 2
         inputHistory = Array(floats(960).prefix(inputHistory.count))
-        let previousCount = Int(words[cursor]); cursor += 1
-        speech.previousMid = Array(floats(320).prefix(previousCount))
+        speech.hasEncodedFrame = words[cursor] != 0; cursor += 1
         #if DRED
         try setRedundancyDuration(Int(words[cursor]))
         if redundancy != nil {
@@ -1026,6 +1040,12 @@ extension OpusEncoder {
         }
         cursor += 1
         #endif
+        speech.fecEnabled = words[cursor] != 0; speech.fecBits = Int(words[cursor+1])
+        speech.switchAllowed = words[cursor+2] != 0; speech.timeSinceSwitchAllowed = Int(words[cursor+3]); cursor += 4
+        for ch in 0..<2 {
+            speech.pendingFEC[ch] = SILKEncodedFrame(restoring: words+cursor)
+            cursor += SILKEncodedFrame.storageWords
+        }
         vbr.reservoir = Int(Int32(bitPattern: words[cursor])); vbr.drift = Int(Int32(bitPattern: words[cursor+1]))
         vbr.frames = Int(words[cursor+2]); allocationHistory.stereoSaving = Float(bitPattern: words[cursor+3]); cursor += 4
         if words[cursor] != 0 { tonality = TonalityAnalysis(restoring: words+cursor+1) }

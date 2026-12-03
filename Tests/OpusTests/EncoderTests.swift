@@ -9,8 +9,12 @@ final class EncoderTests: XCTestCase {
         try compareSpeechCorpus(periodic: true)
     }
 
-    private func compareSpeechCorpus(periodic: Bool) throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: periodic ? "voiced" : "unvoiced", withExtension: "bit", subdirectory: "Fixtures"))
+    func testInBandRedundancyAgainstScalarReference() throws {
+        try compareSpeechCorpus(periodic: true,fec: true)
+    }
+
+    private func compareSpeechCorpus(periodic: Bool, fec: Bool = false) throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fec ? "redundant-speech" : (periodic ? "voiced" : "unvoiced"), withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
         for channels in 1...2 {
@@ -19,6 +23,7 @@ final class EncoderTests: XCTestCase {
                     var encoder = try OpusEncoder(sampleRate: 16000, channels: channels, bitrate: 24000*channels, application: .audio)
                     encoder.forcedMode = .silk; encoder.requestedBandwidth = .wide
                     encoder.variableBitrate = vbr; encoder.constrainedVariableBitrate = true
+                    if fec { encoder.inBandFEC = true; try encoder.setExpectedLossPercent(25) }
                     try encoder.setComplexity(complexity)
                     var seed: UInt32 = 42
                     for frame in 0..<24 {

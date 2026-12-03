@@ -25,6 +25,8 @@ With `--mode-bandwidths`, the same generator explicitly selects wideband for SIL
 
 `fec.c` uses the 16 kHz mono reference voice encoder at 24 kbit/s, 25% expected packet loss, and deterministic integer input. It selects three consecutive packets ending in a verified LBRR-bearing packet and uses that packet to recover the middle one. The bundled outputs are `fec.bit` (SHA-256 `1819433691134ad4b7f064c456359a576fae45c56160aee4f71aac09e112cb70`) and `fec.pcm` (SHA-256 `f5c5feb266b61ff38dc5cc673452bb9b4389a674f4f3b4b12bcf251a2a420e6b`).
 
+`speech-corpus.c --fec` replays the periodic speech corpus at 25% expected loss and checks that a live encoder copy retains the pending redundancy on every frame. `testInBandRedundancyAgainstScalarReference` compares packet bytes and final entropy ranges for all 192 frames. The SHA-256 of `redundant-speech.bit` is `f1fd5c9b7720250168af9c345f1e43ba47c24867080305a8c06030a99001fc80`.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.

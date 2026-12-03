@@ -103,12 +103,7 @@ struct SILKSynthesis {
     }
 
     private mutating func gainQ16(_ index: Int, absolute: Bool) -> Int {
-        if absolute { lastGainIndex = max(index, lastGainIndex-16) }
-        else {
-            let delta = index-4, threshold = 8+lastGainIndex
-            lastGainIndex = min(63, max(0, lastGainIndex + delta + max(0,delta-threshold)))
-        }
-        return SILKNoiseGains.levelQ16(lastGainIndex)
+        SILKNoiseGains.decode(index,absolute: absolute,last: &lastGainIndex)
     }
 
     private func gainRatio(_ a: Int32, _ b: Int32) -> Int {
