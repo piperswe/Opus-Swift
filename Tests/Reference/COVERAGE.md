@@ -111,7 +111,7 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-pvq.c` records all signed pulse positions and both split angles on 1,024 vectors from 2 to 176 bins, including silence, small signals, and inverted stereo.
 
-The fixed-point CELT packet checks exercise 48 kHz mono and stereo CBR at 96 kbit/s. They compare 2.5 ms frames at complexity 0 and 20 ms frames at complexities 0, 5, and 10, including the final range of each packet.
+The fixed-point CELT packet checks exercise 48 kHz mono and stereo CBR at 96 kbit/s. The CBR and constrained-VBR matrix compares all four frame sizes at complexities 0, 5, and 10, including the final range of each packet. `fixed-pitch.c` also compares the whitened pitch signal, both pitch searches, and the octave-corrected gain on 384 standard and custom frames.
 
 ## SILK encoder resampling and voice activity
 

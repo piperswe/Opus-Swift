@@ -7,6 +7,12 @@ struct CELTPrefilter {
     var tapDecision = 0
 
     private func periodAndGain(_ channels: [[Float]], count: Int) -> (Int,Float) {
+        #if FixedPoint
+        let x = CELTFixedPitch.downsample(channels[...])
+        let (period,gain) = CELTFixedPitch.periodAndGain(x,count: count,previousPeriod: previous.period,
+                                                        previousGain: Int(previous.gain*32768))
+        return (period,Float(gain)/32768)
+        #else
         let x = CELTPitch.downsample(channels[...]), base = 512, n = count/2
         let initial = min(511,CELTPitch.search(x,origin: base,length: n,range: (1024-45)/2)/2)
         func correlation(_ lag: Int) -> Float {
@@ -39,6 +45,7 @@ struct CELTPrefilter {
         let offset = c-a > 0.7*(b-a) ? 1 : (a-c > 0.7*(b-c) ? -1 : 0)
         let scale = bestYY <= max(0,bestXY) ? 1 : max(0,bestXY)/(bestYY+1)
         return (max(15,2*period+offset),min(scale,gain))
+        #endif
     }
 
     mutating func apply(_ time: inout [[Float]], geometry: CELTGeometry, enabled: Bool,
@@ -47,6 +54,22 @@ struct CELTPrefilter {
         let original = time.indices.map { history[$0]+time[$0].dropFirst(overlap) }
         var (period,gain) = enabled ? periodAndGain(original,count: n) : (15,Float.zero)
         period = min(1022,period)
+        #if FixedPoint
+        var gainQ15 = CELTFixedMath.q15(22938,Int(gain*32768))
+        if loss > 2 { gainQ15 >>= 1 }
+        if loss > 4 { gainQ15 >>= 1 }
+        if loss > 8 { gainQ15 = 0 }
+        gainQ15 = Int(Float(gainQ15)*pitchRatio)
+        let lastGain = Int(previous.gain*32768)
+        var threshold = abs(period-previous.period)*10 > period ? 13108 : 6554
+        if capacity < 25 { threshold += 3277 }
+        if capacity < 35 { threshold += 3277 }
+        if lastGain > 13107 { threshold -= 3277 }
+        if lastGain > 18022 { threshold -= 3277 }
+        let on = gainQ15 >= max(6554,threshold)
+        if abs(gainQ15-lastGain) < 3277 { gainQ15 = lastGain }
+        let q = max(0,min(7,((gainQ15+1536) >> 10)/3-1))
+        #else
         gain *= loss > 8 ? 0 : (loss > 4 ? 0.175 : (loss > 2 ? 0.35 : 0.7))
         gain *= pitchRatio
         var threshold: Float = abs(period-previous.period)*10 > period ? 0.4 : 0.2
@@ -57,6 +80,7 @@ struct CELTPrefilter {
         let on = gain >= max(0.2,threshold)
         if abs(gain-previous.gain) < 0.1 { gain = previous.gain }
         let q = max(0,min(7,Int(0.5+gain*32/3)-1))
+        #endif
         let filter = CombFilter(period: period,gain: on ? 0.09375*Float(q+1) : 0,tap: tapDecision)
         let start = geometry.shortSize-overlap
         for ch in original.indices {

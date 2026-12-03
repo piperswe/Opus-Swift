@@ -50,9 +50,11 @@ with tempfile.TemporaryDirectory() as tmp:
     cases = []
     if args.fixed:
         for channels in [1, 2]:
-            for duration, complexity in [("2.5", 0), ("20", 0), ("20", 5), ("20", 10)]:
-                cases.append((args.pcm, ["-e", "restricted-lowdelay", "48000", str(channels), "96000",
-                                         "-cbr", "-framesize", duration, "-complexity", str(complexity)]))
+            for duration in ["2.5", "5", "10", "20"]:
+                for complexity in [0, 5, 10]:
+                    options = ["-e", "restricted-lowdelay", "48000", str(channels), "96000",
+                               "-framesize", duration, "-complexity", str(complexity)]
+                    cases.extend([(args.pcm, options + ["-cbr"]), (args.pcm, options + ["-cvbr"])])
     elif args.dred:
         for application, rate, fec in [("restricted-lowdelay", 96000, []), ("audio", 48000, []),
                                        ("voip", 32000, []), ("voip", 40000, ["-inbandfec"])]:

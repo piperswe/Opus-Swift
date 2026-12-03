@@ -49,7 +49,11 @@ enum CELTPitch {
     }
 
     static func period(_ channels: ArraySlice<[Float]>) -> Int {
-        search(downsample(channels), origin: 360, length: 664, range: 310)
+        #if FixedPoint
+        return CELTFixedPitch.search(CELTFixedPitch.downsample(channels),origin: 360,length: 664,range: 310)
+        #else
+        return search(downsample(channels), origin: 360, length: 664, range: 310)
+        #endif
     }
 
     static func search(_ down: [Float], origin: Int, length samples: Int, range: Int) -> Int {
