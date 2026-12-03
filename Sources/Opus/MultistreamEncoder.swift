@@ -47,7 +47,7 @@ public struct OpusChannelLayout: Equatable, Sendable {
     }
 }
 
-/// Multistream CBR encoder using the low-delay CELT encoder for each stream.
+/// Encodes independent mono and coupled stereo streams into a single Opus multistream packet.
 public struct MultistreamEncoder: Sendable {
     public let sampleRate: Int
     public let layout: OpusChannelLayout
@@ -190,5 +190,19 @@ extension MultistreamEncoder {
         try self.init(sampleRate: Int(words[0]), layout: layout, bitrate: Int(words[4]))
         if words[7] != 0 { try setRateControl(words[7] == 1 ? .automatic : .maximum) }
         for i in encoders.indices { encoders[i] = try OpusEncoder(restoring: words+Self.encoderOffset(i)) }
+    }
+}
+
+extension MultistreamEncoder {
+    /// Apply encoder controls to each independently coded stream.
+    /// The update takes effect after every subencoder accepts its settings.
+    public mutating func configureStreams(_ configure: (inout OpusEncoder) throws -> Void) throws {
+        var updates = encoders
+        for index in updates.indices {
+            try configure(&updates[index])
+            guard updates[index].channels == encoders[index].channels,
+                  updates[index].sampleRate == sampleRate else { throw OpusError.badArgument }
+        }
+        encoders = updates
     }
 }

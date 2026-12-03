@@ -75,4 +75,136 @@ final class UpstreamEncoderTests: XCTestCase {
             }
         }
     }
+
+    private func randomPadding(_ packet: [UInt8], streams: Int, random: inout UpstreamRandom) throws -> [UInt8] {
+        var data = packet
+        if random.next() & 3 == 0 { data = try OpusPacket.pad(data,to: data.count+1,streams: streams) }
+        if random.next() & 7 == 0 { data = try OpusPacket.pad(data,to: data.count+256,streams: streams) }
+        if random.next() & 3 == 0 { data = try OpusPacket.unpad(data,streams: streams) }
+        return data
+    }
+
+    // run_test1: all thirteen fullband settings in VBR, constrained VBR and CBR.
+    func testForcedModesAndRateControls() throws {
+        let rates = [6000,12000,48000,16000,32000,48000,64000,512000,13000,24000,48000,64000,96000]
+        let sizes = [1920,960,480,960,960,960,480,2880,2880,960,480,240,120]
+        var random = UpstreamRandom()
+        let samples = full ? 480000 : 12000
+        let input = music(frames: samples,random: &random)
+        var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,application: .voice)
+        var decoder = try OpusDecoder(sampleRate: 48000,channels: 2)
+        var recovery = decoder, mono = try OpusDecoder(sampleRate: 48000,channels: 1)
+        for rc in 0..<3 {
+            encoder.variableBitrate = rc < 2
+            encoder.constrainedVariableBitrate = rc == 1
+            encoder.inBandFEC = rc == 0
+            for (index,baseRate) in rates.enumerated() {
+                encoder.forcedMode = index < 3 ? .silk : (index < 7 ? .hybrid : .celt)
+                try encoder.setBitrate(baseRate+Int(random.next())%baseRate)
+                try encoder.setForcedChannels(baseRate >= 64000 ? 2 : 1)
+                let bands: [OpusBandwidth] = index < 3 ? [.narrow,.medium,.wide] :
+                    (index < 7 ? [.superwide,.full] : [.narrow,.wide,.superwide,.full])
+                let n = sizes[index]
+                var position = 0, frame = 0
+                repeat {
+                    if random.next() & 255 == 0 { encoder.reset(); decoder.reset() }
+                    if random.next() % 50 == 0 { decoder.reset() }
+                    encoder.requestedBandwidth = bands[Int(random.next())%bands.count]
+                    encoder.discontinuousTransmission = random.next() & 1 != 0
+                    try encoder.setComplexity((frame >> 2)%11)
+                    try encoder.setExpectedLossPercent(Int((random.next() & 15) & (random.next()%15)))
+                    let bytes = try encoder.encode(Array(input[2*position..<2*(position+n)]),maximumBytes: 1500)
+                    XCTAssertLessThanOrEqual(bytes.count,1500)
+                    let packet = try randomPadding(bytes,streams: 1,random: &random)
+                    XCTAssertEqual(try decoder.decodeInt16(packet).count,2*n)
+                    XCTAssertEqual(encoder.finalRange,decoder.finalRange)
+                    _ = try recovery.recoverInt16(samples: n,from: packet)
+                    if random.next() & 3 == 0 { _ = try mono.recoverInt16(samples: 5760) }
+                    else { XCTAssertEqual(try mono.decodeInt16(packet).count,n) }
+                    position += n; frame += 1
+                } while full ? position < samples-5760 : frame < 3
+            }
+        }
+    }
+
+    // run_test1: dual mono at 8 kHz with 48 kHz output and a muted third channel.
+    func testDualMonoModeAndRateChanges() throws {
+        let baseRates = [4000,12000,32000,8000,16000,32000,48000,88000]
+        let sizes = [160,160,80,160,160,80,40,20]
+        var random = UpstreamRandom()
+        let input = music(frames: 40000,random: &random)
+        let layout = try OpusChannelLayout(streams: 2,coupledStreams: 0,mapping: [0,1])
+        var encoder = try MultistreamEncoder(sampleRate: 8000,layout: layout,bitrate: 16000,application: .audio)
+        var stereo = try MultistreamDecoder(sampleRate: 48000,streams: 2,coupledStreams: 0,mapping: [0,1])
+        var recovery = try MultistreamDecoder(sampleRate: 48000,streams: 2,coupledStreams: 0,mapping: [0,1,255])
+        for rc in 0..<3 {
+            encoder.variableBitrate = rc < 2
+            encoder.constrainedVariableBitrate = rc == 1
+            for j in 0..<16 {
+                let k = j%8, n = sizes[k]
+                try encoder.setBitrate(baseRates[k]+Int(random.next())%baseRates[k])
+                try encoder.configureStreams {
+                    $0.forcedMode = j < 8 ? .silk : .celt
+                    $0.inBandFEC = rc == 0 && j == 1
+                }
+                var position = 0, frame = 0
+                repeat {
+                    if random.next() & 255 == 0 { encoder.reset(); stereo.reset() }
+                    let loss = Int((random.next() & 15) & (random.next()%15))
+                    let disable = random.next() & 15 < 4
+                    try encoder.configureStreams {
+                        $0.predictionDisabled = disable
+                        try $0.setComplexity((frame >> 2)%11)
+                        try $0.setExpectedLossPercent(loss)
+                    }
+                    let bytes = try encoder.encode(Array(input[2*position..<2*(position+n)]),maximumBytes: 1500)
+                    let packet = try randomPadding(bytes,streams: 2,random: &random)
+                    XCTAssertEqual(try stereo.decodeInt16(packet).count,12*n)
+                    XCTAssertEqual(stereo.finalRange,encoder.finalRange)
+                    let concealed = try recovery.recoverInt16(samples: 6*n,from: random.next() & 63 == 0 ? nil : packet)
+                    XCTAssertEqual(concealed.count,18*n)
+                    XCTAssertTrue(stride(from: 2,to: concealed.count,by: 3).allSatisfy { concealed[$0] == 0 })
+                    position += n; frame += 1
+                } while full ? position < 40000-5760 : frame < 3
+            }
+        }
+    }
+
+    // The order-two de Bruijn sequence visits every ordered pair of frame sizes.
+    func testFrameSizeSwitching() throws {
+        let sizes = [2880,1920,120,240,480,960]
+        var schedule = [Int]()
+        for first in sizes.indices {
+            schedule.append(first)
+            for second in sizes.indices where second > first { schedule += [first,second] }
+        }
+        XCTAssertEqual(schedule.count,36)
+        var random = UpstreamRandom()
+        let source = music(frames: full ? 1440000 : 12000,random: &random)
+        var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 512000,application: .voice)
+        encoder.variableBitrate = true
+        var decoders = try [48000,24000,16000,12000,8000].flatMap { rate in
+            try [2,1].map { try OpusDecoder(sampleRate: rate,channels: $0) }
+        }
+        var index = Int(random.next()%31), position = 0, hold = full ? 100 : 1, frames = 0, rate = 512000
+        repeat {
+            let n = sizes[schedule[index]], offset = position%(source.count/2-5760)
+            try encoder.setBitrate(rate)
+            let packet = try encoder.encode(Array(source[2*offset..<2*(offset+n)]),maximumBytes: 1500)
+            let peer = Int(random.next()%9)+1
+            for d in [0,peer] {
+                XCTAssertEqual(try decoders[d].decodeInt16(packet).count,n*decoders[d].sampleRate/48000*decoders[d].channels)
+                XCTAssertEqual(decoders[d].finalRange,encoder.finalRange)
+            }
+            hold -= 1
+            if hold == 0 {
+                index = (index+1)%36
+                let next = sizes[schedule[index]]
+                hold = full ? (next == 480 || next == 960 ? (2880/next)*Int(random.next()%19+1) :
+                                  Int(random.next())%(2880/next)+1) : 1
+            }
+            position += n; frames += 1
+            rate = (Int(random.next()%508000)+4000+rate)/2
+        } while full ? position < 5760000 : frames <= 36
+    }
 }
