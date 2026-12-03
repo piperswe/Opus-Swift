@@ -1,0 +1,47 @@
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_fd379ea49ddb26 745,783-787,868-872
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_15baf8c91f96e9 9,24-25,30,41-45,49-53,55,60,77,82,112,122,151,192-193,232
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_cc3f30980c74da 160-161,164-166
+Sources/Opus/SILK/SpectralInterpolation.swift
+  s_321ba37b581bb5::t_86edb520930b52 1-44
+Sources/Opus/SILK/SpectralQuantizer.swift
+  s_321ba37b581bb5::t_5fc47b727682eb 88-94,104-109
+Sources/Opus/SILK/Synthesis.swift
+  s_321ba37b581bb5::t_7ab622acac7d42 130
+Tests/OpusTests/Fixtures/lpc-analysis.txt
+  s_321ba37b581bb5::t_725d89f2136827 1-6
+Tests/OpusTests/PitchAnalysisTests.swift
+  s_321ba37b581bb5::t_36ffabaad85dec 41
+Tests/OpusTests/SpectralAnalysisTests.swift
+  s_321ba37b581bb5::t_ca6d9058e9ca1b 15-16,39-54,56
+Tests/Reference/lpc-analysis.c
+  s_321ba37b581bb5::t_36961e3a3d3cf0 21-27,52-66,68
+Tests/Reference/COVERAGE.md
+  s_e1de56d4dc1c70::t_d8756f3d760834 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5920b9ccfa7621eeb8ba0552241b07bc30adf86f",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_e1de56d4dc1c70": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a26-0581-7201-9d5b-f955cf4c3713",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
