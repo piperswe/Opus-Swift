@@ -1,0 +1,35 @@
+Tests/Reference/fixed-vbr.c
+  s_321ba37b581bb5::t_90640208392836 1-38
+Sources/Opus/CELT/VariableBitrate.swift
+  s_321ba37b581bb5::t_82e16e92c45e6c 1,9-21,32,48-52,55,58-61,63,69-85,87,94,102-106,109,113-115,117
+Tests/OpusTests/Fixtures/fixed-vbr.txt
+  s_321ba37b581bb5::t_90640208392836 1-1536
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_82e16e92c45e6c 959,962-966,969
+README.md
+  s_321ba37b581bb5::t_92bf099333269f 5
+Tests/OpusTests/FixedAllocationTests.swift
+  s_321ba37b581bb5::t_4a0ca120ad1c2d 7-34
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_f5b0d7d870964c 108-109
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_c8dfb1e2fe65ed 59-61
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_6730e8c8ba0755 36-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5355791bd90d11a1124f1fc23c4ccbcc91f19332",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
