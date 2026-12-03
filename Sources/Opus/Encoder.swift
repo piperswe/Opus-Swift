@@ -742,10 +742,11 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
+        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2)+1
         #if DRED
-        return SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+64+2+384+321+1+RedundancyEncoder.storageWords
+        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
         #else
-        return SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+64+2+384+321
+        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
         #endif
     }
 
@@ -775,7 +776,12 @@ extension OpusEncoder {
         let indices = speech.previousIndices
         data += ([speech.previousActivity,indices.joint]+indices.coarse+indices.fine).map(UInt32.init)
         data += speech.memory.flatMap { $0 }.map(\.bitPattern)
-        data += speech.analysisMemory.flatMap { $0 }.map(\.bitPattern)
+        for buffer in speech.analysisBuffers {
+            data += buffer.samples.map(\.bitPattern)
+            data.append(UInt32(buffer.lastDuration))
+        }
+        data += speech.frameSeeds.map(UInt32.init)
+        data.append(speech.previousMidOnly ? 1 : 0)
         data += speech.gainIndex.map(UInt32.init)
         data += delay.map(\.bitPattern)
         data += repeatElement(0,count: 384-delay.count)
@@ -849,7 +855,14 @@ extension OpusEncoder {
                                                           fine: [Int(words[cursor+4]),Int(words[cursor+5])])
         cursor += 6
         speech.memory = [floats(16),floats(16)]
-        speech.analysisMemory = [floats(16),floats(16)]
+        for ch in speech.analysisBuffers.indices {
+            speech.analysisBuffers[ch].samples = floats(SILKAnalysisBuffer.capacity)
+            speech.analysisBuffers[ch].lastDuration = Int(words[cursor])
+            cursor += 1
+        }
+        speech.frameSeeds = [Int(words[cursor]),Int(words[cursor+1])]
+        speech.previousMidOnly = words[cursor+2] != 0
+        cursor += 3
         speech.gainIndex = [Int(words[cursor]),Int(words[cursor+1])]; cursor += 2
         delay = Array(floats(384).prefix(delay.count))
         let previousCount = Int(words[cursor]); cursor += 1

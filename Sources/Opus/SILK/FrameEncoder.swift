@@ -4,7 +4,9 @@ import Foundation
 struct SILKFrameEncoder: Sendable {
     typealias T = SILKTables
     var memory = Array(repeating: [Float](repeating: 0,count: 16),count: 2)
-    var analysisMemory = Array(repeating: [Float](repeating: 0, count: 16), count: 2)
+    var analysisBuffers = [SILKAnalysisBuffer(), SILKAnalysisBuffer()]
+    var frameSeeds = [0,0]
+    var previousMidOnly = false
     var gainIndex = [10,10]
     var previousMid = [Float]()
     var resamplers = [SILKResampler(), SILKResampler()]
@@ -50,7 +52,7 @@ struct SILKFrameEncoder: Sendable {
     }
 
     private func component(_ input: [Float], channel: Int, rate: Int, gain: Int, active: Bool,
-                           candidate: Prediction, penalty: Float = 0, coder: inout RangeEncoder) -> [Float] {
+                           candidate: Prediction, initialSeed: Int, penalty: Float = 0, coder: inout RangeEncoder) -> [Float] {
         let index = candidate.spectrum.first, a = candidate.coefficients, order = a.count, subframes = input.count/(5*rate)
         let type = active ? 1 : 0
         coder.silkSymbol(0,active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
@@ -68,9 +70,9 @@ struct SILKFrameEncoder: Sendable {
             if abs(symbol) >= 4 { coder.silkSymbol(abs(symbol)-4, T.NLSF_EXT_iCDF) }
         }
         if subframes == 4 { coder.silkSymbol(4,T.NLSF_interpolation_factor_iCDF) }
-        coder.silkSymbol(0,T.uniform4_iCDF)
+        coder.silkSymbol(initialSeed,T.uniform4_iCDF)
         let step = Self.levels[gain]
-        var seed: Int32 = 0, history = memory[channel], pulses = [Int]()
+        var seed = Int32(initialSeed), history = memory[channel], pulses = [Int]()
         for x in input {
             var pred: Float = 0
             for k in a.indices { pred += a[k]*history[history.count-k-1] }
@@ -95,14 +97,22 @@ struct SILKFrameEncoder: Sendable {
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
         let firstFrame = self.internalRate != rate || previousMid.isEmpty
         if self.internalRate != rate {
-            analysisMemory = Array(repeating: [Float](repeating: 0, count: 16), count: 2)
-            resamplers = [SILKResampler(), SILKResampler()]
+            for ch in 0..<channels {
+                analysisBuffers[ch].changeRate(from: self.internalRate, to: rate, apiRate: sampleRate/1000,
+                                               resampler: &resamplers[ch])
+            }
+            memory = Array(repeating: [Float](repeating: 0, count: 16), count: 2)
+            gainIndex = [10,10]
+            previousMid.removeAll()
             self.internalRate = rate
-        } else if inputChannels == 1 && channels == 2 {
-            resamplers[1] = resamplers[0]
-            analysisMemory[1] = analysisMemory[0]
         }
         if channels == 2 && inputChannels != 2 {
+            resamplers[1] = resamplers[0]
+            analysisBuffers[1] = SILKAnalysisBuffer()
+            activity[1] = SILKVoiceActivity()
+            memory[1] = .init(repeating: 0, count: 16)
+            gainIndex[1] = 10
+            frameSeeds[1] = 0
             let mid = stereo.midMemory
             stereo = SILKStereoAnalysis()
             stereo.midMemory = mid
@@ -126,9 +136,14 @@ struct SILKFrameEncoder: Sendable {
             rates = analysis.rates
             midOnly = analysis.midOnly
         } else { samples[0] = stereo.mono(samples[0]) }
-        let signals = samples.map { $0.map(Float.init) }
+        let coded = midOnly ? 1 : channels
+        if coded == 2 && previousMidOnly {
+            memory[1] = .init(repeating: 0, count: 16)
+            gainIndex[1] = 10
+        }
+        let frames = (0..<coded).map { analysisBuffers[$0].frame(samples[$0], rate: rate) }
         let activityLevels = samples.indices.map { ch in
-            activity[ch].analyze(samples[ch],rate: rate).activity
+            ch < coded ? activity[ch].analyze(samples[ch],rate: rate).activity : 0
         }
         previousActivity = activityLevels[0]
         var active = activityLevels.map { $0 >= 13 }
@@ -144,17 +159,18 @@ struct SILKFrameEncoder: Sendable {
                 coder.silkSymbol(1,T.stereo_only_code_mid_iCDF)
             }
             let prior = SILKFrameEncoder()
-            let coefficients = Self.prediction(previousMid, previous: prior.analysisMemory[0], rate: rate, complexity: complexity, activity: 255, firstFrame: true)
+            let coefficients = Self.prediction(previousMid, previous: prior.memory[0], rate: rate, complexity: complexity, activity: 255, firstFrame: true)
             let gain = min(63,gainIndex[0]+10)
-            _ = prior.component(previousMid,channel: 0,rate: rate,gain: gain,active: true,candidate: coefficients,penalty: 1.75,coder: &coder)
+            _ = prior.component(previousMid,channel: 0,rate: rate,gain: gain,active: true,candidate: coefficients,initialSeed: (frameSeeds[0]+3)&3,penalty: 1.75,coder: &coder)
         }
         if channels == 2 {
             indices.encode(&coder)
             if !active[1] { coder.silkSymbol(midOnly ? 1 : 0,T.stereo_only_code_mid_iCDF) }
         }
-        let coded = midOnly ? 1 : channels
         for ch in 0..<coded {
-            let target = signals[ch], coefficients = Self.prediction(target, previous: analysisMemory[ch], rate: rate, complexity: complexity, activity: activityLevels[ch], firstFrame: firstFrame)
+            let target = frames[ch].signal
+            let coefficients = Self.prediction(target, previous: frames[ch].history, rate: rate, complexity: complexity,
+                                               activity: activityLevels[ch], firstFrame: firstFrame || (ch == 1 && previousMidOnly))
             let remaining = budget*8-3-coder.tell
             let limit = ch == 0 && coded == 2 ? coder.tell + remaining*rates[0]/max(1, rates[0]+rates[1]) : coder.tell+remaining
             var low = max(0,gainIndex[ch]-16), high = 63
@@ -162,7 +178,7 @@ struct SILKFrameEncoder: Sendable {
             while low <= high {
                 let gain = (low+high)/2
                 var trial = coder
-                let history = component(target,channel: ch,rate: rate,gain: gain,active: active[ch],candidate: coefficients,coder: &trial)
+                let history = component(target,channel: ch,rate: rate,gain: gain,active: active[ch],candidate: coefficients,initialSeed: frameSeeds[ch],coder: &trial)
                 if !trial.failed && trial.tell <= limit {
                     best = (trial,history,gain); high = gain-1
                 } else { low = gain+1 }
@@ -175,7 +191,7 @@ struct SILKFrameEncoder: Sendable {
                 for penalty: Float in [0.5,1,2,4,8,16] {
                     var trial = coder
                     let history = component(target,channel: ch,rate: rate,gain: sparseGain,active: active[ch],
-                                            candidate: coefficients,penalty: penalty,coder: &trial)
+                                            candidate: coefficients,initialSeed: frameSeeds[ch],penalty: penalty,coder: &trial)
                     if !trial.failed && trial.tell <= limit {
                         best = (trial,history,sparseGain)
                         break
@@ -184,10 +200,11 @@ struct SILKFrameEncoder: Sendable {
             }
             guard let best else { throw OpusError.bufferTooSmall }
             coder = best.0; memory[ch] = best.1; gainIndex[ch] = best.2
+            frameSeeds[ch] = (frameSeeds[ch]+1)&3
         }
-        for ch in signals.indices { analysisMemory[ch] = Array(signals[ch].suffix(16)) }
+        previousMidOnly = midOnly
         previousIndices = indices
-        previousMid = signals[0]
+        previousMid = frames[0].signal
         return (header,coder)
     }
 }

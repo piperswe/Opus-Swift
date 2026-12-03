@@ -87,6 +87,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `stereo-analysis.c` varies the bitrate, speech activity and panning over 100 consecutive frames at both frame durations and all three internal rates. The Swift comparison covers every mid and side sample, quantized stereo predictor index, channel bitrate, and mid-only flag. The encoder C client copies live speech and restricted-low-delay states before each encode.
 
+`speech-delay.c` measures end-to-end lag by correlating 500 ms of seeded, band-limited noise with the public decoder output. `testSpeechDelayAgainstReference` independently replays the same input and checks both the advertised lookahead and the measured lag for ten combinations of rate and frame size.
+
 ## Tonality analysis
 
 `tonality.c` exercises the release classifier at 16, 24 and 48 kHz in mono and stereo, changing frame length between 2.5, 5, 10 and 20 ms. `TonalityTests` checks 600 frames of silence, noise and periodic PCM. Each valid result must agree on detected bandwidth and rounded speech probabilities. The absolute tolerance for the three floating-point probability values is 0.00005.

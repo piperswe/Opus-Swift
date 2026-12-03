@@ -158,6 +158,46 @@ final class EncoderTests: XCTestCase {
         }
     }
 
+    func testSpeechDelayAgainstReference() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "speech-delay", withExtension: "txt", subdirectory: "Fixtures"))
+        let cases = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(cases.count, 10)
+        for row in cases {
+            let fields = row.split(separator: " ").compactMap { Int($0) }
+            let rate = fields[0], n = fields[1]*rate/1000, count = rate/2
+            var encoder = try OpusEncoder(sampleRate: rate, channels: 1, bitrate: 40000, application: .audio)
+            encoder.forcedMode = .silk
+            encoder.requestedBandwidth = rate == 8000 ? .narrow : (rate == 12000 ? .medium : .wide)
+            var decoder = try OpusDecoder(sampleRate: rate, channels: 1)
+            var input = [Int16](), output = [Int16]()
+            var seed: UInt32 = 42, a = 0, b = 0
+            for _ in 0..<count {
+                seed = seed &* 1664525 &+ 1013904223
+                a += (Int(seed >> 17)-16384-a)*4000/rate
+                b += (a-b)*4000/rate
+                input.append(Int16(2*b))
+            }
+            for i in stride(from: 0, to: count, by: n) {
+                let packet = try encoder.encode(Array(input[i..<i+n]))
+                XCTAssertEqual(PacketHeader(toc: packet[0]).mode, .silk)
+                output += try decoder.decodeInt16(packet)
+            }
+            var best = -1.0, lag = 0
+            for delay in 0..<rate/80 {
+                var xy = 0.0, xx = 0.0, yy = 0.0
+                for i in rate/10..<count-rate/80 {
+                    let x = Double(input[i]), y = Double(output[i+delay])
+                    xx += x*x; xy += x*y; yy += y*y
+                }
+                let score = xy/sqrt(xx*yy)
+                if score > best { best = score; lag = delay }
+            }
+            XCTAssertGreaterThan(best, 0.80, String(row))
+            XCTAssertEqual(encoder.lookahead, fields[2])
+            XCTAssertEqual(lag, fields[3], String(row))
+        }
+    }
+
     func testDelayAndSignalReconstruction() throws {
         var enc = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 128000)
         var dec = try OpusDecoder(sampleRate: 48000,channels: 2)
