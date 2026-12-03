@@ -50,8 +50,13 @@ with tempfile.TemporaryDirectory() as tmp:
         options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20"]
         cases.extend([(args.pcm, options), (lookahead, options + ["-delayed-decision"])])
     for duration in [40, 60, 80, 100, 120]:
-        options = ["-e", "restricted-lowdelay", "48000", "2", "96000", "-bandwidth", "FB", "-framesize", str(duration)]
-        cases.extend([(long_input, options), (long_input, options + ["-cbr"])])
+        for application, bandwidth, rate, fec in [
+            ("restricted-lowdelay", "FB", 96000, []), ("audio", "FB", 32000, []),
+            ("voip", "WB", 20000, []),
+            ("voip", "WB", 32000, ["-inbandfec", "-loss", "25"]),
+        ]:
+            options = ["-e", application, "48000", "2", str(rate), "-bandwidth", bandwidth, "-framesize", str(duration), *fec]
+            cases.extend([(long_input, options), (long_input, options + ["-cbr"])])
     for pcm, options in cases:
         outputs = []
         for i, executable in enumerate([args.reference, args.swift]):

@@ -61,6 +61,7 @@ public struct OpusEncoder: Sendable {
     private var quietDuration = 0
     private var peakSignalEnergy: Float = 0
     private var useSpeechDTX = false
+    private var pendingSpeechSwitch = false
     public var inDTX: Bool {
         if useSpeechDTX, previousMode == .silk || previousMode == .hybrid {
             return speech.quietFrames[0] >= 10 && (speech.inputChannels == 1 || speech.previousMidOnly || speech.quietFrames[1] >= 10)
@@ -170,7 +171,7 @@ public struct OpusEncoder: Sendable {
         downmixPending = false
         lastFrameSize = 0; lastCodedHeader = nil; quietDuration = 0; bandwidth = .full
         speech = SILKFrameEncoder()
-        peakSignalEnergy = 0; useSpeechDTX = false
+        peakSignalEnergy = 0; useSpeechDTX = false; pendingSpeechSwitch = false
         tonality = nil
         stereoWidth = StereoWidth()
         celtFade = CELTInputFade()
@@ -237,14 +238,14 @@ public struct OpusEncoder: Sendable {
         return variableBitrate ? data : try OpusPacket.pad(data,to: max(data.count,cbrBytes))
     }
 
-    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, layout: PacketHeader? = nil, lookahead: [Float]? = nil, packetRate: Int? = nil) throws -> [UInt8] {
+    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, lookahead: [Float]? = nil) throws -> [UInt8] {
         let count = pcm.count/channels
         let valid = [1,2,4,8,16,24,32,40,48].contains(count/(sampleRate/400))
         guard maximumBytes > 0, valid, count.isMultiple(of: sampleRate/400), pcm.count == count*channels,
               pcm.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
         if count == sampleRate/10 && maximumBytes == 1 { throw OpusError.bufferTooSmall }
         let frequency = sampleRate/count, frequency12 = 12*sampleRate/count
-        let rate = packetRate ?? effectiveBitrate(frames: count,bytes: maximumBytes)
+        let rate = effectiveBitrate(frames: count,bytes: maximumBytes)
         let cbrBytes = min(1276,maximumBytes,(12*rate/8+frequency12/2)/frequency12)
         let effective = variableBitrate ? rate : cbrBytes*frequency12*8/12
         let budget = variableBitrate ? min(1276,maximumBytes) : max(1,cbrBytes)
@@ -253,34 +254,6 @@ public struct OpusEncoder: Sendable {
             finalRange = 0
             return packet
         }
-        if count > sampleRate/50 {
-            let unit = sampleRate/50, blocks = count/unit
-            guard [2,3,4,5,6].contains(blocks), count == unit*blocks, pcm.count == count*channels else { throw OpusError.badArgument }
-            guard maximumBytes >= 2 else { throw OpusError.bufferTooSmall }
-            let limit = variableBitrate || rateControl == .maximum ? maximumBytes : cbrBytes
-            // Two unequal frames use a code-2 header. Larger packets use code 3.
-            let headerBytes = blocks == 2 ? 3 : 2+2*(blocks-1)
-            let perFrame = max(1,min(1276,effective/(8*(sampleRate/unit)),1+(limit-headerBytes)/blocks))
-            var merged = Repacketizer(), next = self
-            var layout: PacketHeader?
-            var allSuppressed = true
-            for i in 0..<blocks {
-                let base = i*unit*channels
-                let subframe = Array(pcm[base..<base+unit*channels])
-                let future = Array((lookahead ?? pcm).dropFirst(base))
-                let encoded = try next.encodePacket(subframe, maximumBytes: perFrame, precision: precision, layout: layout,lookahead: future,packetRate: effective)
-                if layout == nil { layout = PacketHeader(toc: encoded[0]) }
-                allSuppressed = allSuppressed && encoded.count == 1
-                try merged.append(encoded)
-            }
-            let packet = try merged.packet(paddedTo: variableBitrate || allSuppressed ? nil : limit)
-            guard packet.count <= maximumBytes else { throw OpusError.bufferTooSmall }
-            next.lastFrameSize = count
-            self = next
-            return packet
-        }
-        let sizes = [sampleRate/400,sampleRate/200,sampleRate/100,sampleRate/50]
-        guard let lm = sizes.firstIndex(of: count) else { throw OpusError.badArgument }
         var next = self
         next.bitrate = rate; next.lastFrameSize = count; next.inputPrecision = precision
         let nominal = max(1,(rate*count+4*sampleRate)/(8*sampleRate))
@@ -291,57 +264,102 @@ public struct OpusEncoder: Sendable {
         #else
         let analysisComplexity = 7
         #endif
-        var musicProbability: Float?, detectedBand: Int?, activity: Bool?
-        next.spectralInfo = nil
+        var info: TonalityAnalysis.Result?
+        var silent = false
+        let read = next.tonality?.read ?? 0, subframe = next.tonality?.subframe ?? 0
         if complexity >= analysisComplexity && sampleRate >= 16000 {
             #if FixedPoint
-            let silent = pcm.allSatisfy { $0 == 0 }
+            silent = pcm.allSatisfy { $0 == 0 }
             #else
-            let silent = pcm.allSatisfy { abs($0) <= 1/Float(1 << precision) }
+            silent = pcm.allSatisfy { abs($0) <= 1/Float(1 << precision) }
             #endif
-            if silent { activity = false }
             if next.tonality == nil { next.tonality = TonalityAnalysis() }
-            if let info = next.tonality!.analyze(lookahead ?? pcm, channels: channels, sampleRate: sampleRate, lsb: precision,frameSize: count) {
-                musicProbability = previousMode.map { $0 == .celt ? info.maximum : info.minimum } ?? info.music
-                detectedBand = info.bandwidth
-                next.spectralInfo = info.spectrum
-                if !silent {
-                    let energy = pcm.reduce(Float.zero) { $0 + $1*$1 } / Float(pcm.count)
-                    if info.activity > 0.1 { next.peakSignalEnergy = max(0.999*peakSignalEnergy,energy) }
-                    activity = info.activity >= 0.1 || next.peakSignalEnergy < 316.23*energy
-                }
+            info = next.tonality!.analyze(lookahead ?? pcm, channels: channels, sampleRate: sampleRate, lsb: precision, frameSize: count)
+            if !silent, let info, info.activity > 0.1 {
+                next.peakSignalEnergy = max(0.999*peakSignalEnergy,Self.energy(pcm))
             }
         } else { next.tonality = nil }
-        next.useSpeechDTX = discontinuousTransmission && activity == nil
-        next.quietDuration = discontinuousTransmission && activity == false ? quietDuration+count*2000/sampleRate : 0
-        let suppress = next.quietDuration > 400 && next.quietDuration <= 1200
-        if next.quietDuration > 1200 { next.quietDuration = 400 }
+        next.useSpeechDTX = discontinuousTransmission && !silent && info == nil
+        let music = info.map { observation in
+            previousMode.map { $0 == .celt ? observation.maximum : observation.minimum } ?? observation.music
+        }
+        let config = next.configurePacket(width: width, music: music, detected: info?.bandwidth, count: count, maximum: budget, rate: effective)
+        var unit = min(count,sampleRate/50)
+        if config.speech && config.bandwidth <= OpusBandwidth.wide.rawValue {
+            switch 1000*count/sampleRate {
+            case 40,60: unit = count
+            case 80,120: unit = count/2
+            default: break
+            }
+        }
+        let blocks = count/unit
+        let lm = [sampleRate/400,sampleRate/200,sampleRate/100,sampleRate/50].firstIndex(of: min(unit,sampleRate/50))!
+        let packet: [UInt8]
+        if blocks == 1 {
+            packet = try next.encodeAnalyzed(pcm,configuration: config,info: info,silent: silent,lm: lm,
+                                             actualRate: effective,size: size,maximum: budget,first: true,last: true)
+        } else {
+            let limit = variableBitrate || rateControl == .maximum ? maximumBytes : cbrBytes
+            let headerBytes = blocks == 2 ? 3 : 2+2*(blocks-1)
+            let perFrame = max(1,min(1276,3*effective/(24*sampleRate/unit),1+(limit-headerBytes)/blocks))
+            var merged = Repacketizer(), allSuppressed = true
+            next.tonality?.read = read
+            next.tonality?.subframe = subframe
+            let pending = next.downmixPending
+            next.downmixPending = false
+            for i in 0..<blocks {
+                let start = i*unit*channels, input = Array(pcm[start..<start+unit*channels])
+                let observation = next.tonality?.info(length: unit,sampleRate: sampleRate)
+                let encoded = try next.encodeAnalyzed(input,configuration: config,info: observation,silent: silent,lm: lm,
+                                                      actualRate: effective,size: perFrame,maximum: perFrame,first: i == 0,last: i == blocks-1)
+                allSuppressed = allSuppressed && encoded.count == 1
+                try merged.append(encoded)
+            }
+            next.downmixPending = pending
+            packet = try merged.packet(paddedTo: variableBitrate || allSuppressed ? nil : limit)
+        }
+        guard packet.count <= maximumBytes else { throw OpusError.bufferTooSmall }
+        self = next
+        return packet
+    }
+
+    private static func energy(_ pcm: [Float]) -> Float {
+        pcm.reduce(Float.zero) { $0+$1*$1 }/Float(pcm.count)
+    }
+
+    private mutating func encodeAnalyzed(_ pcm: [Float], configuration: PacketConfiguration, info: TonalityAnalysis.Result?,
+                                         silent: Bool, lm: Int, actualRate: Int, size: Int, maximum: Int,
+                                         first: Bool, last: Bool) throws -> [UInt8] {
+        let count = pcm.count/channels
+        let activity = silent ? false : info.map { $0.activity >= 0.1 || peakSignalEnergy < 316.23*Self.energy(pcm) }
+        spectralInfo = info?.spectrum
+        quietDuration = discontinuousTransmission && activity == false ? quietDuration+count*2000/sampleRate : 0
+        let suppress = quietDuration > 400 && quietDuration <= 1200
+        if quietDuration > 1200 { quietDuration = 400 }
         #if DRED
-        if next.redundancy != nil {
+        if redundancy != nil {
             let chunks = min(26,(redundancyDuration+5)/4)
             let plan = RedundancyEncoder.budget(rate: bitrate,percent: expectedLossPercent,
                                                 frames: count,sampleRate: sampleRate,chunks: chunks)
-            try next.redundancy!.process(pcm,rate: sampleRate,channels: channels,delay: 0,
+            try redundancy!.process(pcm,rate: sampleRate,channels: channels,delay: 0,
                                          active: activity ?? true)
             let audioBytes = max(1,size-plan.bytes)
-            let audio = try next.encodeAudio(pcm, width: width, music: musicProbability, detected: detectedBand, activity: activity, layout: layout, lm: lm, packetRate: packetRate, size: audioBytes, maximum: audioBytes)
-            next.lastCodedHeader = PacketHeader(toc: audio[0])
-            if suppress { next.finalRange = 0; self = next; return [audio[0]&0xfc] }
+            let audio = try encodeAudio(pcm, configuration: configuration, activity: activity, lm: lm, actualRate: actualRate, size: audioBytes, maximum: audioBytes, first: first, last: last)
+            lastCodedHeader = PacketHeader(toc: audio[0])
+            if suppress { finalRange = 0; return [audio[0]&0xfc] }
             var rp = Repacketizer()
             try rp.append(audio)
             let available = min(1000,size-audio.count-3)
             let space = available-(available+3)/255-2
-            let payload = next.redundancy!.payload(chunks: chunks,capacity: space,q0: plan.q0,delta: plan.delta)
+            let payload = redundancy!.payload(chunks: chunks,capacity: space,q0: plan.q0,delta: plan.delta)
             let ext = payload.isEmpty ? [] : [PacketExtension(id: 126,frame: 0,data: payload[...])]
             let packet = try rp.packet(paddedTo: size,adding: ext)
-            self = next
             return packet
         }
         #endif
-        let packet = try next.encodeAudio(pcm, width: width, music: musicProbability, detected: detectedBand, activity: activity, layout: layout, lm: lm, packetRate: packetRate, size: size, maximum: budget)
-        next.lastCodedHeader = PacketHeader(toc: packet[0])
-        if suppress { next.finalRange = 0; self = next; return [packet[0]&0xfc] }
-        self = next
+        let packet = try encodeAudio(pcm, configuration: configuration, activity: activity, lm: lm, actualRate: actualRate, size: size, maximum: maximum, first: first, last: last)
+        lastCodedHeader = PacketHeader(toc: packet[0])
+        if suppress { finalRange = 0; return [packet[0]&0xfc] }
         return packet
     }
 
@@ -384,10 +402,15 @@ public struct OpusEncoder: Sendable {
         return result
     }
 
-    private mutating func encodeAudio(_ samples: [Float], width: Float, music: Float?, detected: Int?, activity: Bool?, layout: PacketHeader?, lm: Int, packetRate: Int?, size: Int, maximum: Int) throws -> [UInt8] {
-        let frequency = 400 >> lm
-        let actualRate = packetRate ?? (variableBitrate ? bitrate : min(bitrate+frequency*4, size*8*frequency))
-        let control = EncoderRate(frameRate: frequency, bitrate: actualRate, vbr: variableBitrate,
+    private struct PacketConfiguration {
+        let channels: Int, bandwidth: Int32, equivalentRate: Int
+        let speech: Bool, toCELT: Bool, fromCELT: Bool, fec: Bool
+    }
+
+    private mutating func configurePacket(width: Float, music: Float?, detected: Int?, count: Int,
+                                          maximum: Int, rate: Int) -> PacketConfiguration {
+        let frequency = sampleRate/count
+        let control = EncoderRate(frameRate: frequency, bitrate: rate, vbr: variableBitrate,
                                   complexity: complexity, loss: expectedLossPercent)
         let voiceEstimate: Int
         switch signal {
@@ -399,7 +422,7 @@ public struct OpusEncoder: Sendable {
                 voiceEstimate = application == .audio ? min(115, estimate) : estimate
             } else { voiceEstimate = application == .voice ? 115 : 48 }
         }
-        var codedChannels = layout?.channels ?? forcedChannels ?? control.channels(channels, voice: voiceEstimate, previous: lastCodedHeader?.channels ?? channels)
+        var codedChannels = forcedChannels ?? control.channels(channels, voice: voiceEstimate, previous: lastCodedHeader?.channels ?? channels)
         let inputBand: OpusBandwidth
         switch sampleRate {
         case 8000: inputBand = .narrow
@@ -418,31 +441,27 @@ public struct OpusEncoder: Sendable {
             preferSpeech = true
         }
         if useSpeechDTX && voiceEstimate > 100 { preferSpeech = true }
-        let selectedMode = layout?.mode ?? forcedMode
-        let requestedSpeech = !isLFE && lm >= 2 && application != .restrictedLowDelay && (selectedMode.map { $0 != .celt } ?? preferSpeech)
-        let switchingToCELT = !requestedSpeech && lm >= 2 && previousMode.map { $0 != .celt } == true && layout == nil
-        let switchingFromCELT = requestedSpeech && previousMode == .celt && layout == nil
+        let selectedMode = forcedMode
+        if selectedMode == nil && maximum < (frequency > 50 ? 9000 : 6000)*count/(sampleRate*8) { preferSpeech = false }
+        let requestedSpeech = !isLFE && frequency <= 100 && application != .restrictedLowDelay && (selectedMode.map { $0 != .celt } ?? preferSpeech)
+        let switchingToCELT = !requestedSpeech && frequency <= 100 && previousMode.map { $0 != .celt } == true
+        let switchingFromCELT = requestedSpeech && previousMode == .celt
         let voice = requestedSpeech || switchingToCELT
-        let speechInput = filterInput(samples,speechMode: voice)
-        let history = inputHistory
-        let aligned = history.suffix(delayCount)+speechInput
-        let input = Array(aligned.prefix(samples.count))
-        inputHistory = Array((history+speechInput).suffix(history.count))
-        let precedingMode = previousMode
-        if layout == nil {
-            downmixPending = codedChannels == 1 && lastCodedHeader?.channels == 2 && !downmixPending && voice && previousMode != .celt
-            if downmixPending { codedChannels = 2 }
-        }
+        downmixPending = codedChannels == 1 && lastCodedHeader?.channels == 2 && !downmixPending && voice && previousMode != .celt
+        if downmixPending { codedChannels = 2 }
         let equivalentRate = control.equivalent(channels: codedChannels, mode: voice ? .silk : .celt)
-        if layout == nil { preparedForCELT = switchingToCELT }
-        if switchingFromCELT { speech = SILKFrameEncoder() }
-        let auto = control.bandwidth(equivalent: control.equivalent(channels: codedChannels, mode: voice ? .silk : .celt),
-                                     voice: voiceEstimate, previous: automaticBandwidth)
-        automaticBandwidth = auto
-        var selected = min(inputBand.rawValue, requestedBandwidth?.rawValue ?? min(auto.rawValue, maximumBandwidth.rawValue))
+        var base = bandwidth
+        if !voice || lastCodedHeader == nil || speech.switchAllowed {
+            base = control.bandwidth(equivalent: equivalentRate,voice: voiceEstimate,previous: automaticBandwidth)
+            automaticBandwidth = base
+            if voice && lastCodedHeader != nil && (speech.internalRate != 16 || speech.bandwidthFilters[0].direction != 0) {
+                base = OpusBandwidth(rawValue: min(base.rawValue,OpusBandwidth.wide.rawValue))!
+            }
+        }
+        var selected = min(inputBand.rawValue,requestedBandwidth?.rawValue ?? min(base.rawValue,maximumBandwidth.rawValue))
         if let detected, requestedBandwidth == nil {
             let detectedLevel = detected <= 12 ? 0 : (detected <= 14 ? 1 : (detected <= 16 ? 2 : (detected <= 18 ? 3 : 4)))
-            let rate = control.equivalent(channels: codedChannels, mode: voice ? .silk : .celt)
+            let rate = equivalentRate
             let minimum: Int
             if !voice && rate <= 18000*codedChannels { minimum = 0 }
             else if !voice && rate <= 24000*codedChannels { minimum = 1 }
@@ -451,8 +470,7 @@ public struct OpusEncoder: Sendable {
             else { minimum = 4 }
             selected = min(selected, OpusBandwidth.narrow.rawValue+Int32(max(minimum, detectedLevel)))
         }
-        if voice && frequency*size*8 < 15000 { selected = min(selected, OpusBandwidth.wide.rawValue) }
-        if let layout { selected = layout.bandwidth.rawValue }
+        if voice && frequency*maximum*8 < 15000 { selected = min(selected, OpusBandwidth.wide.rawValue) }
         var useFEC = false
         if voice && inBandFEC && expectedLossPercent > 0 {
             let rates = [12000,14000,16000,20000,22000]
@@ -466,18 +484,55 @@ public struct OpusEncoder: Sendable {
                 selected -= 1
             }
         }
+        if !voice && selected == OpusBandwidth.medium.rawValue { selected = OpusBandwidth.wide.rawValue }
         if isLFE { selected = OpusBandwidth.narrow.rawValue }
+        bandwidth = OpusBandwidth(rawValue: selected)!
+        return PacketConfiguration(channels: codedChannels, bandwidth: selected, equivalentRate: equivalentRate,
+                                   speech: voice, toCELT: switchingToCELT, fromCELT: switchingFromCELT, fec: useFEC)
+    }
+
+    private mutating func encodeAudio(_ samples: [Float], configuration: PacketConfiguration, activity: Bool?,
+                                      lm: Int, actualRate: Int, size: Int, maximum: Int, first: Bool, last: Bool) throws -> [UInt8] {
+        let frequency = sampleRate/(samples.count/channels)
+        let voice = configuration.speech, selected = configuration.bandwidth, useFEC = configuration.fec
+        let codedChannels = configuration.channels, equivalentRate = configuration.equivalentRate
+        let switchingToCELT = last && configuration.toCELT, switchingFromCELT = first && configuration.fromCELT
+        let control = EncoderRate(frameRate: frequency, bitrate: actualRate, vbr: variableBitrate,
+                                  complexity: complexity, loss: expectedLossPercent)
+        if switchingFromCELT { speech = SILKFrameEncoder() }
+        let bandwidthChange = pendingSpeechSwitch && voice
+        pendingSpeechSwitch = false
+        let speechInput = filterInput(samples,speechMode: voice)
+        let history = inputHistory
+        let aligned = history.suffix(delayCount)+speechInput
+        let input = Array(aligned.prefix(samples.count))
+        inputHistory = Array((history+speechInput).suffix(history.count))
+        let precedingMode = previousMode
+        preparedForCELT = switchingToCELT
         let bandwidth = selected == OpusBandwidth.medium.rawValue ? 1 : max(0,Int(selected-OpusBandwidth.medium.rawValue))
         let end = [13,17,19,21][bandwidth], capacity = size-1
         if voice {
             let hybrid = bandwidth >= 2
             let desiredSpeechRate = selected == OpusBandwidth.narrow.rawValue ? 8 : (selected == OpusBandwidth.medium.rawValue ? 12 : 16)
-            let speechRate = !hybrid && speech.internalRate != 0 && !speech.switchAllowed ? speech.internalRate : desiredSpeechRate
-            let speechPCM = channels == codedChannels ? speechInput : stride(from: 0,to: speechInput.count,by: 2).map { (speechInput[$0]+speechInput[$0+1])*0.5 }
             let space = variableBitrate ? maximum : size
-            let extra = switchingToCELT || switchingFromCELT ? control.redundancyBytes(capacity: space, channels: codedChannels) : 0
+            let maxRate = frequency*space*8*(frequency > 50 ? 2 : 3)/3
+            let upper = min(sampleRate/1000, hybrid || maxRate >= 8000 ? 16 : (maxRate >= 7000 ? 12 : 8))
+            let originalRate = speech.internalRate
+            let allowed = speech.switchAllowed
+            if bandwidthChange { speech.resetChannelsForBandwidthChange() }
+            var ready = 0, speechRate = 0
+            for ch in 0..<codedChannels {
+                let prior = ch == 0 || ch < speech.inputChannels || bandwidthChange ? originalRate : 0
+                if ch == 1 && speech.inputChannels == 1 && !bandwidthChange { speech.bandwidthFilters[ch] = SILKBandwidthTransition() }
+                let decision = speech.bandwidthFilters[ch].configure(current: prior,desired: min(desiredSpeechRate,upper),
+                    minimum: hybrid ? 16 : 8,maximum: upper,allowed: allowed,commit: bandwidthChange)
+                if ch == 0 { speechRate = decision.rate }
+                if decision.ready { ready += 1 }
+            }
+            let speechPCM = channels == codedChannels ? speechInput : stride(from: 0,to: speechInput.count,by: 2).map { (speechInput[$0]+speechInput[$0+1])*0.5 }
+            var extra = switchingToCELT || switchingFromCELT || bandwidthChange ? control.redundancyBytes(capacity: space, channels: codedChannels) : 0
             let available = max(0,space-1-extra)
-            let desired = max(0,min(space-extra,actualRate/(8*frequency))-1)*8*frequency
+            let desired = max(0,min(space-extra,actualRate*(samples.count/channels)/(8*sampleRate))-1)*8*frequency
             let band: OpusBandwidth = bandwidth == 3 ? .full : .superwide
             var speechBits = hybrid ? EncoderRate.hybridSpeechRate(total: desired, channels: codedChannels, bandwidth: band,
                                                                   vbr: variableBitrate, fec: useFEC) : desired
@@ -504,7 +559,8 @@ public struct OpusEncoder: Sendable {
                     maxBits -= other*3/4
                 }
             }
-            if switchingFromCELT {
+            for _ in 0..<ready { maxBits -= maxBits*5/(1000*(samples.count/channels)/sampleRate+5) }
+            if switchingFromCELT || bandwidthChange {
                 let ramp = sampleRate/400
                 let start = history.count/channels - delayCount/channels - ramp
                 var warmup = history
@@ -517,39 +573,25 @@ public struct OpusEncoder: Sendable {
                 }
                 _ = try speech.encode(warmup,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,
                                       complexity: 0,capacity: 0,maxBits: 0,bitrate: speechBits,cbr: false,
-                                      toMono: downmixPending,fec: false,loss: 0,prefill: true,activityDecision: activity)
+                                      toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,prefill: true,activityDecision: activity)
             }
-            let original = speech
-            do {
-                let coded: (UInt8,RangeEncoder)
-                do {
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,activityDecision: activity,dtx: useSpeechDTX)
-                } catch OpusError.bufferTooSmall where useFEC {
-                    speech = original
-                    speech.pendingFEC = [nil,nil]
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: false,loss: expectedLossPercent,activityDecision: activity,dtx: useSpeechDTX)
-                }
-                let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
-                self.bandwidth = PacketHeader(toc: header).bandwidth
-                if speech.suppressPacket { finalRange = 0; return [header] }
-                let celtWidth = hybrid && codedChannels == 2 ? (downmixPending ? 0 : speech.stereo.smoothedWidth) : CELTInputFade.width(equivalentRate: equivalentRate)
-                let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: hybrid ? desired-speechBits : nil, width: celtWidth)
-                let prefill = hybrid && precedingMode != nil && precedingMode != .hybrid ? prefillSamples(history, codedChannels: codedChannels) : nil
-                return try finishSpeechPacket(header: header, coder: coded.1, pcm: pcm, channels: codedChannels,
-                                              lm: lm, end: end, size: space, redundancy: extra, celtFirst: switchingFromCELT, highBandRate: max(0,actualRate-speechBits), prefill: prefill)
-            } catch OpusError.bufferTooSmall {
-                speech = original
-                finalRange = 0
-                let duration = lm == 3 ? 8 : 0
-                let voiceHeader = hybrid ? (96+(bandwidth == 3 ? 16 : 0)) :
-                    (speechRate == 16 ? 64 : (speechRate == 12 ? 32 : 0))
-                let toc = UInt8(voiceHeader+duration+(codedChannels-1)*4)
-                self.bandwidth = PacketHeader(toc: toc).bandwidth
-                return variableBitrate ? [toc] : try OpusPacket.pad([toc],to: size)
+            let coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,
+                                          complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,
+                                          cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,
+                                          activityDecision: activity,dtx: useSpeechDTX)
+            let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
+            if ready > 0 && last {
+                extra = control.redundancyBytes(capacity: space,channels: codedChannels)
+                pendingSpeechSwitch = extra > 0
             }
+            if speech.suppressPacket { finalRange = 0; return [header] }
+            let celtWidth = hybrid && codedChannels == 2 ? (downmixPending ? 0 : speech.stereo.smoothedWidth) : CELTInputFade.width(equivalentRate: equivalentRate)
+            let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: hybrid ? desired-speechBits : nil, width: celtWidth)
+            let prefill = hybrid && precedingMode != nil && precedingMode != .hybrid ? prefillSamples(history, codedChannels: codedChannels) : nil
+            return try finishSpeechPacket(header: header, coder: coded.1, pcm: pcm, channels: codedChannels,
+                                          lm: lm, end: !hybrid && speechRate == 8 ? 13 : end, size: space, redundancy: extra, celtFirst: switchingFromCELT || bandwidthChange, bandwidthChange: bandwidthChange, highBandRate: max(0,actualRate-speechBits), prefill: prefill)
         }
         let header = UInt8(128 + 32*bandwidth + 8*lm + (codedChannels-1)*4)
-        self.bandwidth = PacketHeader(toc: header).bandwidth
         let pcm = celtInput(input, codedChannels: codedChannels, highBandRate: nil, width: CELTInputFade.width(equivalentRate: equivalentRate))
         let changed = precedingMode != nil && precedingMode != .celt
         if changed { try prefillCELT(prefillSamples(history, codedChannels: codedChannels),start: 0,end: end,channels: codedChannels) }
@@ -576,8 +618,12 @@ public struct OpusEncoder: Sendable {
     }
 
     private mutating func finishSpeechPacket(header: UInt8, coder original: RangeEncoder, pcm: [Float], channels: Int,
-                                             lm: Int, end: Int, size: Int, redundancy: Int, celtFirst: Bool, highBandRate: Int, prefill: [Float]?) throws -> [UInt8] {
+                                             lm: Int, end: Int, size: Int, redundancy: Int, celtFirst: Bool, bandwidthChange: Bool, highBandRate: Int, prefill: [Float]?) throws -> [UInt8] {
         let hybrid = header >= 96, capacity = size-1
+        if original.tell > capacity*8 {
+            finalRange = 0
+            return variableBitrate ? [header,0] : try OpusPacket.pad([header,0],to: size)
+        }
         var coder = original, extra = 0
         if coder.tell + (hybrid ? 37 : 17) <= capacity*8 {
             if hybrid { coder.encodeBit(redundancy > 0, logProbability: 12) }
@@ -591,7 +637,7 @@ public struct OpusEncoder: Sendable {
         let length = sampleRate/200*channels
         var redundant = [UInt8](), redundantRange: UInt32 = 0
         if extra > 0 && celtFirst {
-            redundant = try encodeFrame(Array(pcm.prefix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels, constantRate: true)
+            redundant = try encodeFrame(Array(pcm.prefix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels, forceIntra: bandwidthChange, constantRate: true)
             redundantRange = finalRange
             resetCELT()
         }
@@ -691,34 +737,38 @@ public struct OpusEncoder: Sendable {
                 coder.encodeSymbol(pitch.tap,icdf: [2,1,0],bits: 2)
             }
         }
-        let analysis = complexity > 0 && !isLFE ? CELTTransientAnalysis.measure(time, weak: allowWeak) : (false,0,0,false)
+        var analysis = complexity > 0 && !isLFE ? CELTTransientAnalysis.measure(time, weak: allowWeak) : (false,0,0,false)
         let canSignalTransient = lm > 0 && coder.tell+3 <= budget
-        let transient = canSignalTransient && analysis.0
-        if lm > 0 && coder.tell+3 <= budget { coder.encodeBit(transient,logProbability: 3) }
-        let blocks = transient ? m : 1
-        for ch in 0..<c {
-            var freq: [Float]
-            if transient {
-                freq = .init(repeating: 0,count: n)
-                let span = geometry.shortSize
-                for block in 0..<blocks {
-                    let start = block*span
-                    let bins = geometry.forward(Array(time[ch][start..<start+span+geometry.window.count]),level: 0)
-                    for k in bins.indices { freq[k*blocks+block] = bins[k] }
+        var transient = canSignalTransient && analysis.0
+        var blocks = transient ? m : 1
+        func measureSpectrum() {
+            spectrum.removeAll(keepingCapacity: true)
+            for ch in 0..<c {
+                var freq: [Float]
+                if transient {
+                    freq = .init(repeating: 0,count: n)
+                    let span = geometry.shortSize
+                    for block in 0..<blocks {
+                        let start = block*span
+                        let bins = geometry.forward(Array(time[ch][start..<start+span+geometry.window.count]),level: 0)
+                        for k in bins.indices { freq[k*blocks+block] = bins[k] }
+                    }
+                } else { freq = geometry.forward(time[ch],level: lm) }
+                for i in freq.indices { freq[i] = i < n/up ? freq[i]*Float(up) : 0 }
+                for i in 0..<end {
+                    let range = edges[i]*m..<edges[i+1]*m
+                    var energy = (freq[range].reduce(Float(1e-27)) { $0+$1*$1 }).squareRoot()
+                    if isLFE && i >= 2 { energy = max(1e-15,min(energy,1e-4*amplitudes[0])) }
+                    amplitudes[ch*geometry.bands+i] = energy
+                    target[ch*geometry.bands+i] = CELTMath.log2(energy)-CELTFrameDecoder.means[i]
+                    let gain = 1/(1e-27+energy)
+                    for k in range { freq[k] *= gain }
                 }
-            } else { freq = geometry.forward(time[ch],level: lm) }
-            for i in freq.indices { freq[i] = i < n/up ? freq[i]*Float(up) : 0 }
-            for i in 0..<end {
-                let range = edges[i]*m..<edges[i+1]*m
-                var energy = (freq[range].reduce(Float(1e-27)) { $0+$1*$1 }).squareRoot()
-                if isLFE && i >= 2 { energy = max(1e-15,min(energy,1e-4*amplitudes[0])) }
-                amplitudes[ch*geometry.bands+i] = energy
-                target[ch*geometry.bands+i] = CELTMath.log2(energy)-CELTFrameDecoder.means[i]
-                let gain = 1/(1e-27+energy)
-                for k in range { freq[k] *= gain }
+                spectrum.append(freq)
             }
-            spectrum.append(freq)
         }
+        measureSpectrum()
+        let temporal = isLFE ? 0 : vbr.measure(target,bands: bands,stride: geometry.bands,channels: c,transient: transient,lm: lm)
         var longEnergy = target
         if transient && complexity >= 8 {
             for ch in 0..<c {
@@ -731,8 +781,16 @@ public struct OpusEncoder: Sendable {
                 }
             }
         }
+        if canSignalTransient && !transient && complexity >= 5 && !isLFE && firstBand == 0
+            && CELTTransientAnalysis.spectralOnset(current: target,previous: energies,bands: bands,stride: geometry.bands,channels: c) {
+            transient = true; blocks = m; analysis.1 = 0.2
+            measureSpectrum()
+            for ch in 0..<c {
+                for band in bands { longEnergy[ch*geometry.bands+band] += 0.5*Float(lm) }
+            }
+        }
+        if canSignalTransient { coder.encodeBit(transient,logProbability: 3) }
         let surround = firstBand == 0 && !isLFE ? surroundEnergy.map { CELTSurroundMask(energy: $0,channels: c,previousBands: allocationHistory.previousCoded) } : nil
-        let temporal = isLFE ? 0 : vbr.measure(target,bands: bands,stride: geometry.bands,channels: c,transient: transient,lm: lm)
         var spectral = CELTSpectralAnalysis(logEnergy: target,longEnergy: longEnergy,previous: energies,
             geometry: geometry,channels: c,bands: bands,lm: lm,capacity: effectiveBytes,depth: inputPrecision ?? lsbDepth,
             transient: transient,vbr: variableBitrate && !constantRate,constrained: constrained,leakage: spectralInfo?.leakage ?? [],surround: surround,isLFE: isLFE)
@@ -927,11 +985,11 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 14+2*SILKEncodedFrame.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
+        let analysisWords = 24+3*SILKFrameEncoder.Redundancy.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
         #if DRED
-        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1+1+RedundancyEncoder.storageWords
+        return analysisWords+SILKStereoAnalysis.storageWords+1+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1+1+RedundancyEncoder.storageWords
         #else
-        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1
+        return analysisWords+SILKStereoAnalysis.storageWords+1+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1
         #endif
     }
 
@@ -960,8 +1018,7 @@ extension OpusEncoder {
         data += highpass.map(\.bitPattern)
         data += [celtFade.previousGain.bitPattern, UInt32(celtFade.previousWidth)]
         data += speech.stereo.words
-        let indices = speech.previousIndices
-        data += ([speech.previousActivity,indices.joint]+indices.coarse+indices.fine).map(UInt32.init)
+        data.append(UInt32(speech.previousActivity))
         for quantizer in speech.quantizers { data += quantizer.archive }
         for buffer in speech.analysisBuffers {
             data += buffer.samples.map(\.bitPattern)
@@ -991,11 +1048,14 @@ extension OpusEncoder {
         }
         #endif
         data += [peakSignalEnergy.bitPattern, useSpeechDTX ? 1 : 0, UInt32(speech.quietFrames[0]), UInt32(speech.quietFrames[1])]
+        data.append(pendingSpeechSwitch ? 1 : 0)
+        for filter in speech.bandwidthFilters {
+            data += ([filter.position,filter.direction]+filter.memory).map { UInt32(bitPattern: Int32($0)) }
+        }
         data += [celtRange,overlapPeak.bitPattern]
         data += [speech.fecEnabled ? 1 : 0,UInt32(speech.fecBits),speech.switchAllowed ? 1 : 0,UInt32(speech.timeSinceSwitchAllowed)]
-        for pending in speech.pendingFEC {
-            data += pending?.words ?? [UInt32](repeating: 0,count: SILKEncodedFrame.storageWords)
-        }
+        data.append(UInt32(speech.pendingFEC.count))
+        for pending in speech.pendingFEC { data += pending.words }
         data += [UInt32(bitPattern: Int32(vbr.reservoir)),UInt32(bitPattern: Int32(vbr.drift)),UInt32(vbr.frames),allocationHistory.stereoSaving.bitPattern]
         data.append(tonality == nil ? 0 : 1)
         if let tonality { data += tonality.save() }
@@ -1058,9 +1118,7 @@ extension OpusEncoder {
         speech.stereo = SILKStereoAnalysis(restoring: words+cursor)
         cursor += SILKStereoAnalysis.storageWords
         speech.previousActivity = Int(words[cursor])
-        speech.previousIndices = SILKStereoAnalysis.Indices(joint: Int(words[cursor+1]), coarse: [Int(words[cursor+2]),Int(words[cursor+3])],
-                                                          fine: [Int(words[cursor+4]),Int(words[cursor+5])])
-        cursor += 6
+        cursor += 1
         for ch in speech.quantizers.indices {
             speech.quantizers[ch] = SILKNoiseQuantizer(restoring: words+cursor)
             cursor += SILKNoiseQuantizer.storageWords
@@ -1100,12 +1158,19 @@ extension OpusEncoder {
         #endif
         peakSignalEnergy = Float(bitPattern: words[cursor]); useSpeechDTX = words[cursor+1] != 0
         speech.quietFrames = [Int(words[cursor+2]), Int(words[cursor+3])]; cursor += 4
+        pendingSpeechSwitch = words[cursor] != 0; cursor += 1
+        for ch in 0..<2 {
+            let v = (0..<4).map { Int(Int32(bitPattern: words[cursor+$0])) }
+            speech.bandwidthFilters[ch] = SILKBandwidthTransition(position: v[0],direction: v[1],memory: [v[2],v[3]])
+            cursor += 4
+        }
         celtRange = words[cursor]; overlapPeak = Float(bitPattern: words[cursor+1]); cursor += 2
         speech.fecEnabled = words[cursor] != 0; speech.fecBits = Int(words[cursor+1])
         speech.switchAllowed = words[cursor+2] != 0; speech.timeSinceSwitchAllowed = Int(words[cursor+3]); cursor += 4
-        for ch in 0..<2 {
-            speech.pendingFEC[ch] = SILKEncodedFrame(restoring: words+cursor)
-            cursor += SILKEncodedFrame.storageWords
+        let pendingCount = Int(words[cursor]); cursor += 1
+        for _ in 0..<pendingCount {
+            speech.pendingFEC.append(.init(words+cursor))
+            cursor += SILKFrameEncoder.Redundancy.storageWords
         }
         vbr.reservoir = Int(Int32(bitPattern: words[cursor])); vbr.drift = Int(Int32(bitPattern: words[cursor+1]))
         vbr.frames = Int(words[cursor+2]); allocationHistory.stereoSaving = Float(bitPattern: words[cursor+3]); cursor += 4

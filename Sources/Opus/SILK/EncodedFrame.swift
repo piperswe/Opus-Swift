@@ -6,13 +6,28 @@ struct SILKEncodedFrame: Sendable {
     let lag: Int, contour: Int, periodicity: Int, scale: Int, seed: Int
     let gains: [Int], residuals: [Int], ltpIndices: [Int], pulses: [Int]
 
-    func write(rate: Int, coder: inout RangeEncoder) {
+    enum Coding {
+        case independent, independentWithoutScale, conditional(previousLag: Int?)
+        var usesDelta: Bool {
+            if case .conditional = self { return true }
+            return false
+        }
+        var encodesScale: Bool {
+            if case .independent = self { return true }
+            return false
+        }
+    }
+
+    func write(rate: Int, coding: Coding = .independent, coder: inout RangeEncoder) {
         let order = residuals.count, subframes = gains.count
         let active = type != 0
         coder.silkSymbol(offset+(type == 2 ? 2 : 0),active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
         let gain = gains[0]
-        coder.silkSymbol(gain/8,T.gain_iCDF,offset: 8*type)
-        coder.silkSymbol(gain%8,T.uniform8_iCDF)
+        if coding.usesDelta { coder.silkSymbol(gain,T.delta_gain_iCDF) }
+        else {
+            coder.silkSymbol(gain/8,T.gain_iCDF,offset: 8*type)
+            coder.silkSymbol(gain%8,T.uniform8_iCDF)
+        }
         for delta in gains.dropFirst() { coder.silkSymbol(delta,T.delta_gain_iCDF) }
         let wide = rate == 16
         coder.silkSymbol(index,wide ? T.NLSF_CB1_iCDF_WB : T.NLSF_CB1_iCDF_NB_MB, offset: (type >> 1)*32)
@@ -26,16 +41,24 @@ struct SILKEncodedFrame: Sendable {
         }
         if subframes == 4 { coder.silkSymbol(interpolation,T.NLSF_interpolation_factor_iCDF) }
         if type == 2 {
-            let divisor = rate/2
-            coder.silkSymbol(lag/divisor,T.pitch_lag_iCDF)
-            coder.silkSymbol(lag%divisor,rate == 16 ? T.uniform8_iCDF : (rate == 12 ? T.uniform6_iCDF : T.uniform4_iCDF))
+            var absolute = true
+            if case .conditional(let prior?) = coding {
+                let difference = lag-prior
+                absolute = !(-8...11).contains(difference)
+                coder.silkSymbol(absolute ? 0 : difference+9,T.pitch_delta_iCDF)
+            }
+            if absolute {
+                let divisor = rate/2
+                coder.silkSymbol(lag/divisor,T.pitch_lag_iCDF)
+                coder.silkSymbol(lag%divisor,rate == 16 ? T.uniform8_iCDF : (rate == 12 ? T.uniform6_iCDF : T.uniform4_iCDF))
+            }
             let contourTable = rate == 8 ? (subframes == 4 ? T.pitch_contour_NB_iCDF : T.pitch_contour_10_ms_NB_iCDF)
                                      : (subframes == 4 ? T.pitch_contour_iCDF : T.pitch_contour_10_ms_iCDF)
             coder.silkSymbol(contour,contourTable)
             coder.silkSymbol(periodicity,T.LTP_per_index_iCDF)
             let book = [T.LTP_gain_iCDF_0,T.LTP_gain_iCDF_1,T.LTP_gain_iCDF_2][periodicity]
             for index in ltpIndices { coder.silkSymbol(index,book) }
-            coder.silkSymbol(scale,T.LTPscale_iCDF)
+            if coding.encodesScale { coder.silkSymbol(scale,T.LTPscale_iCDF) }
         }
         coder.silkSymbol(seed,T.uniform4_iCDF)
         coder.silkPulses(pulses,type: type,offset: offset)

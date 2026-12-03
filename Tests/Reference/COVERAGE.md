@@ -29,7 +29,9 @@ With `--mode-bandwidths`, the same generator explicitly selects wideband for SIL
 
 `dtx.c` checks the public DTX flag, packet suppression, zero entropy range on suppressed packets and independent copies of live state. The 2,400 decisions cover 10 and 20 ms frames, mono and stereo, 8, 16 and 48 kHz, and complexities 0 and 10. Each sequence moves from loud noise through silence and low-level noise back to active input. The Swift tests replay the same seed against bundled decisions.
 
-The long-duration restricted-low-delay corpus uses five repetitions of the seed-42 stereo PCM at 96 kbit/s. It compares 706 packets and final entropy ranges across 40, 60, 80, 100 and 120 ms with CBR and VBR, including the zero-padded final packet in each stream.
+The long-duration demo corpus repeats the seed-42 stereo PCM five times. It compares 2,824 packets and final entropy ranges across 40, 60, 80, 100 and 120 ms, CBR and VBR, at 96 kbit/s restricted low delay, 32 kbit/s audio, 20 kbit/s VoIP and 32 kbit/s VoIP with FEC. Each stream includes its zero-padded flush frame.
+
+`speech-corpus.c --long-fec` changes packet duration every four calls on a live encoder, with 25% expected loss. `testLongPacketsWithRedundancy` compares all 192 packets and final ranges. The SHA-256 of `long-speech.bit` is `e56dd9e2411f7499d661e717f7cc1214be718e610399f24e60007a355da771d6`. `bandwidth-transition.c` independently checks the Q28 low-pass filter across 450 frames, including reversals, with per-frame sample hashes and both filter state words.
 
 ## Upstream cases
 

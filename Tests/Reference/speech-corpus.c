@@ -11,7 +11,8 @@ static void word(uint32_t value) {
 }
 
 int main(int argc, char **argv) {
-    int fec = argc == 2 && !strcmp(argv[1],"--fec");
+    int varied = argc == 2 && !strcmp(argv[1],"--long-fec");
+    int fec = varied || (argc == 2 && !strcmp(argv[1],"--fec"));
     int periodic = fec || (argc == 2 && !strcmp(argv[1],"--periodic"));
     if (argc != 1 && !periodic) return 2;
     for (int channels=1; channels<=2; channels++) for (int vbr=0; vbr<=1; vbr++) {
@@ -30,20 +31,24 @@ int main(int argc, char **argv) {
             OpusEncoder *copy = fec ? malloc(state_bytes) : NULL;
             assert(!fec || copy);
             uint32_t seed=42;
+            int position=0;
+            const int lengths[]={320,640,960,1280,1600,1920};
             for (int frame=0; frame<24; frame++) {
-                opus_int16 pcm[640]; unsigned char packet[1276]; opus_uint32 range;
-                for (int i=0; i<channels*320; i++) {
+                const int samples=varied ? lengths[frame/4] : 320;
+                opus_int16 pcm[3840]; unsigned char packet[1276]; opus_uint32 range;
+                for (int i=0; i<channels*samples; i++) {
                     seed=1664525u*seed+1013904223u;
                     int noise=(int16_t)(seed>>16);
-                    int time=frame*320+i/channels;
+                    int time=position+i/channels;
                     pcm[i]=periodic ? 160*(time%109-54)+noise/12 : noise/2;
                 }
+                position+=samples;
                 if (fec) memcpy(copy,e,state_bytes);
-                int bytes=opus_encode(e,pcm,320,packet,sizeof(packet));
+                int bytes=opus_encode(e,pcm,samples,packet,sizeof(packet));
                 assert(bytes>0 && packet[0]<96 && !opus_encoder_ctl(e,OPUS_GET_FINAL_RANGE(&range)));
                 if (fec) {
                     unsigned char duplicate[1276]; opus_uint32 copy_range;
-                    assert(opus_encode(copy,pcm,320,duplicate,sizeof(duplicate))==bytes);
+                    assert(opus_encode(copy,pcm,samples,duplicate,sizeof(duplicate))==bytes);
                     assert(!memcmp(packet,duplicate,bytes));
                     assert(!opus_encoder_ctl(copy,OPUS_GET_FINAL_RANGE(&copy_range)) && range==copy_range);
                 }

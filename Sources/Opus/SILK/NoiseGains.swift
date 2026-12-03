@@ -193,8 +193,8 @@ extension SILKNoiseGains {
         var steps: [Float]
         var last: Int
 
-        init(constant index: Int, blocks: Int) {
-            symbols = [index]+Array(repeating: 4, count: blocks-1)
+        init(constant index: Int, blocks: Int, conditional: Bool = false) {
+            symbols = [conditional ? 4 : index]+Array(repeating: 4, count: blocks-1)
             steps = Array(repeating: Float(SILKNoiseGains.levelQ16(index))/65536, count: blocks)
             last = index
         }

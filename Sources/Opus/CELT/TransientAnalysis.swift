@@ -12,6 +12,23 @@ enum CELTTransientAnalysis {
         4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3,
         3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
     ]
+    static func spectralOnset(current: [Float], previous: [Float], bands: Range<Int>, stride: Int, channels: Int) -> Bool {
+        let first = max(2,bands.lowerBound), end = bands.upperBound-1
+        guard end > first else { return false }
+        var spread = [Float](repeating: 0,count: bands.upperBound)
+        for i in bands {
+            var level = previous[i]
+            if channels == 2 { level = max(level,previous[stride+i]) }
+            spread[i] = i == bands.lowerBound ? level : max(level,spread[i-1]-1)
+        }
+        for i in bands.dropLast().reversed() { spread[i] = max(spread[i],spread[i+1]-1) }
+        var rise: Float = 0
+        for ch in 0..<channels {
+            for i in first..<end { rise += max(0,current[ch*stride+i]-max(0,spread[i])) }
+        }
+        return rise/Float(channels*(end-first)) > 1
+    }
+
     static func measure(_ input: [[Float]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int, weakTransient: Bool) {
         let decay: Float = weak ? 0.03125 : 0.0625
         var metric = 0, selected = 0
