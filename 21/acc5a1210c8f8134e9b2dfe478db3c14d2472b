@@ -1,0 +1,29 @@
+Tests/OpusTests/Fixtures/fixed-transient.txt
+  s_321ba37b581bb5::t_91a34a75a5678b 1-768
+Sources/Opus/CELT/TransientAnalysis.swift
+  s_321ba37b581bb5::t_91a34a75a5678b 29-31,33,41-44,69,72-76,78-80,82-125
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_a90b5da2a9f0c4 135-136
+Tests/Reference/fixed-transient.c
+  s_321ba37b581bb5::t_91a34a75a5678b 1-34
+Tests/OpusTests/FixedTransformTests.swift
+  s_321ba37b581bb5::t_5545ab07a682b3 7-48
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_f75f73711f14ba 27-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21acc5a1210c8f8134e9b2dfe478db3c14d2472b",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
