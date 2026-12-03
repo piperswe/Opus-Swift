@@ -54,7 +54,7 @@ final class UpstreamAPITests: XCTestCase {
                     }
                 } else {
                     XCTAssertThrowsError(try OpusDecoder(sampleRate: rate,channels: channels)) { XCTAssertEqual($0 as? OpusError,.badArgument) }
-                    XCTAssertThrowsError(try OpusEncoder(sampleRate: rate,channels: channels)) { XCTAssertEqual($0 as? OpusError,.badArgument) }
+                    XCTAssertThrowsError(try OpusEncoder(sampleRate: rate,channels: channels,application: .voice)) { XCTAssertEqual($0 as? OpusError,.badArgument) }
                 }
                 if (1...2).contains(channels) && !supported {
                     XCTAssertThrowsError(try MultistreamDecoder(sampleRate: rate,streams: 1,coupledStreams: channels-1,
@@ -96,12 +96,13 @@ final class UpstreamAPITests: XCTestCase {
     }
     func testMultistreamCreationAndControls() throws {
         for (streams,coupled,map) in [(1,0,[0,1]),(0,0,[0]),(1,-1,[0]),(255,1,[0]),(-1,2,[0]),
-                                       (1,1,[]),(1,1,Array(repeating: 0,count: 256))] {
+                                       (-1,-1,[0]),(2,0,[255,1,2]),(1,1,[]),(1,1,Array(repeating: 0,count: 256)),
+                                       (255,0,Array(repeating: 0,count: 256)),(255,1,Array(repeating: 0,count: 255))] {
             XCTAssertThrowsError(try MultistreamDecoder(sampleRate: 48000,streams: streams,coupledStreams: coupled,mapping: map.map(UInt8.init))) {
                 XCTAssertEqual($0 as? OpusError,.badArgument)
             }
         }
-        for (streams,coupled,map) in [(1,0,[0,0]),(4,1,[0]),(1,1,[0,0]),(2,0,[0,255])] {
+        for (streams,coupled,map) in [(1,0,[0,0]),(4,1,[0]),(1,1,[0,0]),(2,0,[0,255]),(2,1,[0,0,0]),(2,1,[0,255,1,2])] {
             var decoder = try MultistreamDecoder(sampleRate: 48000,streams: streams,coupledStreams: coupled,mapping: map.map(UInt8.init))
             XCTAssertEqual(decoder.finalRange,0)
             XCTAssertNil(decoder.bandwidth)
@@ -109,6 +110,9 @@ final class UpstreamAPITests: XCTestCase {
             XCTAssertThrowsError(try decoder.decoder(at: -1))
             XCTAssertThrowsError(try decoder.decoder(at: streams))
             XCTAssertThrowsError(try decoder.setComplexity(11))
+            for stream in 0..<streams {
+                XCTAssertEqual(try decoder.decoder(at: stream).gainQ8,0)
+            }
             decoder.gainQ8 = 15
             try decoder.setComplexity(5)
             for stream in 0..<streams {
@@ -120,6 +124,96 @@ final class UpstreamAPITests: XCTestCase {
             XCTAssertEqual(decoder.gainQ8,15)
             XCTAssertEqual(decoder.complexity,5)
         }
+    }
+
+    func testMultistreamDecoderOutputSizes() throws {
+        XCTAssertThrowsError(try MultistreamDecoder(sampleRate: 48001,streams: 4,coupledStreams: 1,mapping: [0,255,1,2,3])) {
+            XCTAssertEqual($0 as? OpusError,.badArgument)
+        }
+        var decoder = try MultistreamDecoder(sampleRate: 48000,streams: 1,coupledStreams: 1,mapping: [0,255])
+        let packet: [UInt8] = [252,0,0]
+        for size in [60,480,960] {
+            var pcm = [Int16](repeating: -1,count: size*2)
+            try pcm.withUnsafeMutableBufferPointer { output in
+                if size < 960 {
+                    XCTAssertThrowsError(try decoder.decode(packet,into: output)) {
+                        XCTAssertEqual($0 as? OpusError,.bufferTooSmall)
+                    }
+                    XCTAssertEqual(decoder.lastPacketDuration,0)
+                } else {
+                    XCTAssertEqual(try decoder.decode(packet,into: output),960)
+                    for j in stride(from: 1,to: output.count,by: 2) { XCTAssertEqual(output[j],0) }
+                }
+            }
+        }
+        XCTAssertEqual(try decoder.decodeFloat(packet).count,1920)
+        XCTAssertEqual(decoder.lastPacketDuration,960)
+        XCTAssertThrowsError(try decoder.decodeInt16([255,49]+Array(repeating: 0,count: 49))) {
+            XCTAssertEqual($0 as? OpusError,.invalidPacket)
+        }
+        let copy = try decoder.decoder(at: 0)
+        decoder.reset()
+        XCTAssertEqual(copy.lastPacketDuration,960)
+        XCTAssertEqual(decoder.lastPacketDuration,0)
+    }
+
+    func testTypedEncoderControls() throws {
+        var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,application: .voice)
+        for application: OpusApplication in [.audio,.restrictedLowDelay,.voice] {
+            try encoder.setApplication(application)
+            XCTAssertEqual(encoder.application,application)
+        }
+        XCTAssertNil(OpusApplication(rawValue: -1000))
+        for bitrate in [500,256000] {
+            try encoder.setRateControl(.bitsPerSecond(bitrate))
+            XCTAssertEqual(encoder.bitrate,bitrate)
+            XCTAssertEqual(encoder.rateControl,.bitsPerSecond(bitrate))
+        }
+        for value in [-12345,0] { XCTAssertThrowsError(try encoder.setBitrate(value)) }
+        for bandwidth: OpusBandwidth in [.narrow,.full,.wide,.medium,.superwide] {
+            encoder.requestedBandwidth = bandwidth
+            encoder.maximumBandwidth = bandwidth
+            XCTAssertEqual(encoder.requestedBandwidth,bandwidth)
+            XCTAssertEqual(encoder.maximumBandwidth,bandwidth)
+        }
+        encoder.requestedBandwidth = nil
+        XCTAssertNil(encoder.requestedBandwidth)
+        XCTAssertNil(OpusBandwidth(rawValue: -2))
+        XCTAssertNil(OpusBandwidth(rawValue: OpusBandwidth.full.rawValue+1))
+        for signal: OpusSignal in [.music,.voice,.automatic] {
+            encoder.signal = signal
+            XCTAssertEqual(encoder.signal,signal)
+        }
+        XCTAssertNil(OpusSignal(rawValue: Int32.max))
+        for fec: OpusFEC in [.on,.speechOnly,.off] {
+            encoder.fec = fec
+            XCTAssertEqual(encoder.fec,fec)
+            XCTAssertEqual(encoder.inBandFEC,fec != .off)
+        }
+        XCTAssertNil(OpusFEC(rawValue: -1))
+        XCTAssertNil(OpusFEC(rawValue: 3))
+        XCTAssertFalse(encoder.predictionDisabled)
+        for flag in [true,false] {
+            encoder.predictionDisabled = flag
+            encoder.discontinuousTransmission = flag
+            encoder.variableBitrate = flag
+            encoder.constrainedVariableBitrate = flag
+            XCTAssertEqual(encoder.predictionDisabled,flag)
+            XCTAssertEqual(encoder.discontinuousTransmission,flag)
+            XCTAssertEqual(encoder.variableBitrate,flag)
+            XCTAssertEqual(encoder.constrainedVariableBitrate,flag)
+        }
+        for duration: OpusFrameDuration in [.ms2_5,.ms5,.ms10,.ms20,.ms40,.ms60,.ms80,.ms100,.ms120,.argument] {
+            encoder.frameDuration = duration
+            XCTAssertEqual(encoder.frameDuration,duration)
+        }
+        XCTAssertNil(OpusFrameDuration(rawValue: -1))
+        XCTAssertNil(OpusFrameDuration(rawValue: 0))
+        encoder.reset()
+        let intPacket = try encoder.encode([Int16](repeating: 0,count: 1920))
+        let floatPacket = try encoder.encode([Float](repeating: 0,count: 1920))
+        XCTAssertTrue((1...1276).contains(intPacket.count))
+        XCTAssertTrue((1...1276).contains(floatPacket.count))
     }
 
     func testEncoderControlRangesAndReset() throws {
