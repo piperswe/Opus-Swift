@@ -91,12 +91,27 @@ final class EncoderTests: XCTestCase {
         var e = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 20000,application: .audio)
         var d = try OpusDecoder(sampleRate: 48000,channels: 2)
         let pcm = (0..<1920).map { Float(0.25*sin(2*Double.pi*Double($0/2)*331/48000)) }
-        for (rate,mode) in [(20000,OpusMode.silk),(32000,.hybrid),(96000,.celt),(20000,.silk)] {
+        var inspection = SILKDecoder(), lastMode: OpusMode?
+        var directions = [Bool]()
+        for (rate,mode) in [(20000,OpusMode.silk),(32000,.hybrid),(96000,.celt),(64000,.silk)] {
             try e.setBitrate(rate)
             e.forcedMode = mode
-            for _ in 0..<4 {
+            e.requestedBandwidth = mode == .silk ? .wide : .full
+            for index in 0..<4 {
                 let bytes = try e.encode(pcm), packet = try OpusPacket(bytes)
-                XCTAssertEqual(packet.header.mode,mode)
+                XCTAssertEqual(packet.header.mode,mode == .celt && index == 0 ? .hybrid : mode)
+                if packet.header.mode != .celt {
+                    if lastMode == .celt { inspection = SILKDecoder() }
+                    let payload = packet.frames[0], hybrid = packet.header.mode == .hybrid
+                    var coder = RangeDecoder(payload)
+                    _ = inspection.decode(&coder, header: packet.header, outputRate: 48000, outputChannels: 2)
+                    if coder.tell+(hybrid ? 37 : 17) <= 8*payload.count && (!hybrid || coder.decodeBit(logProbability: 12)) {
+                        directions.append(coder.decodeBit(logProbability: 1))
+                        let length = hybrid ? Int(coder.decodeUInt(total: 256))+2 : payload.count-(coder.tell+7)/8
+                        XCTAssertGreaterThan(length, 2)
+                    }
+                }
+                lastMode = packet.header.mode
                 XCTAssertEqual(bytes.count,rate/400)
                 let samples = try d.decodeFloat(bytes)
                 XCTAssertEqual(samples.count,pcm.count)
@@ -105,6 +120,7 @@ final class EncoderTests: XCTestCase {
                 XCTAssertEqual(e.finalRange,d.finalRange)
             }
         }
+        XCTAssertEqual(directions, [false,true])
     }
 
     func testEncoderFEC() throws {

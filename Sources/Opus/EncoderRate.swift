@@ -41,6 +41,15 @@ struct EncoderRate {
         return .narrow
     }
 
+    func redundancyBytes(capacity: Int, channels: Int) -> Int {
+        let overhead = 40*channels+20
+        let target = 3*(bitrate+overhead*(200-frameRate))/2/1600
+        let available = capacity*8-2*overhead
+        let cap = (available*240/(240+48000/frameRate)+overhead)/8
+        let bytes = min(target, cap)
+        return bytes > 4+8*channels ? min(257, bytes) : 0
+    }
+
     static func hybridSpeechRate(total: Int, channels: Int, bandwidth: OpusBandwidth, vbr: Bool, fec: Bool) -> Int {
         let totalRates = [0, 12000, 16000, 20000, 24000, 32000, 64000]
         let speech = fec ? [0, 11000, 15000, 18000, 21000, 28000, 50000] : [0, 10000, 13500, 16000, 18000, 22000, 38000]
