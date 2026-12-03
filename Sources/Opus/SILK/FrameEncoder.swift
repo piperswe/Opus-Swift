@@ -16,6 +16,8 @@ struct SILKFrameEncoder: Sendable {
     var pendingFEC: [SILKEncodedFrame?] = [nil,nil]
     var fecEnabled = false, fecBits = 0
     var switchAllowed = false, timeSinceSwitchAllowed = 0
+    var quietFrames = [0,0]
+    var suppressPacket = false
     var previousMidOnly = false
     var previousMidOffset = 0
     var excessBits = 0
@@ -186,7 +188,7 @@ struct SILKFrameEncoder: Sendable {
         throw OpusError.internalError
     }
 
-    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int, prefill: Bool = false) throws -> (UInt8,RangeEncoder) {
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int, prefill: Bool = false, activityDecision: Bool? = nil, dtx: Bool = false) throws -> (UInt8,RangeEncoder) {
         let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
         let duration = pcm.count/channels*1000/sampleRate
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
@@ -214,6 +216,7 @@ struct SILKFrameEncoder: Sendable {
             pitchHistory[1] = PitchHistory()
             frequencies[1] = []
             frameSeeds[1] = 0
+            quietFrames[1] = 0
             let mid = stereo.midMemory
             stereo = SILKStereoAnalysis()
             stereo.midMemory = mid
@@ -273,7 +276,17 @@ struct SILKFrameEncoder: Sendable {
         updateHighpassTarget(rate: rate)
         let frames = (0..<coded).map { analysisBuffers[$0].frame(samples[$0], rate: rate) }
         let activityResults = (0..<coded).map { activity[$0].analyze(samples[$0], rate: rate) }
-        let activityLevels = samples.indices.map { $0 < coded ? activityResults[$0].activity : 0 }
+        let activityLevels = samples.indices.map { ch -> Int in
+            guard ch < coded else { return 0 }
+            let level = activityResults[ch].activity
+            return activityDecision == false ? min(12,level) : level
+        }
+        suppressPacket = dtx
+        for ch in 0..<coded {
+            quietFrames[ch] = activityLevels[ch] < 13 ? quietFrames[ch]+1 : 0
+            if quietFrames[ch] > 30 { quietFrames[ch] = 10 }
+            if quietFrames[ch] <= 10 { suppressPacket = false }
+        }
         previousActivity = activityLevels[0]
         previousLowBandQuality = activityResults[0].quality[0]
         if prefill {
@@ -352,7 +365,7 @@ struct SILKFrameEncoder: Sendable {
             frameSeeds[ch] = (frameSeeds[ch]+1)&3
         }
         guard coder.tell <= maxBits else { throw OpusError.bufferTooSmall }
-        excessBits = min(10000,max(0,excessBits+((coder.tell+7)/8)*8-frameBits))
+        excessBits = min(10000,max(0,excessBits+(suppressPacket ? 0 : ((coder.tell+7)/8)*8)-frameBits))
         let switchThreshold = 13 + ((3188 * timeSinceSwitchAllowed) >> 16)
         switchAllowed = previousActivity < switchThreshold
         timeSinceSwitchAllowed = switchAllowed ? 0 : timeSinceSwitchAllowed + duration

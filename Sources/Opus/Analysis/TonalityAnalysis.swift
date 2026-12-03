@@ -58,7 +58,7 @@ struct TonalityAnalysis: Sendable {
         hp += Float(power)
     }
 
-    mutating func analyze(_ pcm: [Float], channels: Int, sampleRate: Int, lsb: Int, frameSize: Int? = nil) -> (music: Float, minimum: Float, maximum: Float, bandwidth: Int, spectrum: Spectrum)? {
+    mutating func analyze(_ pcm: [Float], channels: Int, sampleRate: Int, lsb: Int, frameSize: Int? = nil) -> (music: Float, minimum: Float, maximum: Float, bandwidth: Int, spectrum: Spectrum, activity: Float)? {
         let requested = pcm.count/channels
         let available = min(requested & ~1,95*(sampleRate/50))
         let length = frameSize ?? requested
@@ -131,7 +131,7 @@ struct TonalityAnalysis: Sendable {
             maximum += blend*(min(1, hi+0.1*activity)-maximum)
         }
         stats.tone = max(tones/Float(seen),peak-0.2)
-        return (average, minimum, maximum, widest, stats)
+        return (average, minimum, maximum, widest, stats, current.activity)
     }
 
     private mutating func observe(sampleRate: Int, lsb: Int) -> Observation {

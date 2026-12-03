@@ -27,6 +27,8 @@ With `--mode-bandwidths`, the same generator explicitly selects wideband for SIL
 
 `speech-corpus.c --fec` replays the periodic speech corpus at 25% expected loss and checks that a live encoder copy retains the pending redundancy on every frame. `testInBandRedundancyAgainstScalarReference` compares packet bytes and final entropy ranges for all 192 frames. The SHA-256 of `redundant-speech.bit` is `f1fd5c9b7720250168af9c345f1e43ba47c24867080305a8c06030a99001fc80`.
 
+`dtx.c` checks the public DTX flag, packet suppression, zero entropy range on suppressed packets and independent copies of live state. The 2,400 decisions cover 10 and 20 ms frames, mono and stereo, 8, 16 and 48 kHz, and complexities 0 and 10. Each sequence moves from loud noise through silence and low-level noise back to active input. The Swift tests replay the same seed against bundled decisions.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.

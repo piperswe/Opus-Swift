@@ -111,6 +111,12 @@ for fec in 0 1; do
     "$tmp/swift-recovery" 48000 2 "$fec" < "$tmp/corpus.bit" > "$tmp/swift.pcm"
     "$ref/opus_compare" -s "$tmp/reference.pcm" "$tmp/swift.pcm"
 done
+"${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/dtx.c "$ref/.libs/libopus.a" -lm -o "$tmp/ref-dtx"
+"${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/dtx.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-dtx"
+"$tmp/ref-dtx" > "$tmp/ref-dtx.bin"
+"$tmp/swift-dtx" > "$tmp/swift-dtx.bin"
+cmp Tests/OpusTests/Fixtures/dtx.bin "$tmp/ref-dtx.bin"
+cmp "$tmp/ref-dtx.bin" "$tmp/swift-dtx.bin"
 for client in encoder multistream surround; do
     "${CC:-clang}" -I"$ref/include" "Tests/Reference/$client-client.c" "$ref/.libs/libopus.a" -lm -o "$tmp/ref-$client"
     "${CC:-clang}" -I"$ref/include" "Tests/Reference/$client-client.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-$client"
