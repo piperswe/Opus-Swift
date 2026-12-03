@@ -12,6 +12,37 @@ struct CELTInputFade: Sendable {
 
     mutating func apply(_ input: [Float], channels: Int, sampleRate: Int,
                         highBandRate: Int?, width: Int) -> [Float] {
+        #if FixedPoint
+        let gain = highBandRate.map { 32767-(CELTFixedMath.exp2(-$0) >> 1) } ?? 32767
+        let oldGain = min(32767, Int(previousGain*32768))
+        let applyGain = gain < 32767 || oldGain < 32767
+        let applyWidth = channels == 2 && (width < 16384 || previousWidth < 16384)
+        let initialSide = 32767-min(32767, 2*previousWidth), finalSide = 32767-min(32767, 2*width)
+        previousGain = Float(gain)/32768
+        if channels == 2 { previousWidth = width }
+        guard applyWidth || applyGain else { return input }
+        let window = CELTGeometry.standard.fixedWindow, step = 48000/sampleRate
+        var samples = input.map(SILKFrameEncoder.sample)
+        for frame in 0..<samples.count/channels {
+            let position = frame*step
+            var amplitude = gain, side = finalSide
+            if position < window.count {
+                let blend = (window[position]*window[position]) >> 15
+                amplitude = (blend*gain+(32767-blend)*oldGain) >> 15
+                side = (blend*finalSide+(32767-blend)*initialSide) >> 15
+            }
+            let start = frame*channels
+            if applyGain {
+                for ch in 0..<channels { samples[start+ch] = (amplitude*samples[start+ch]) >> 15 }
+            }
+            if applyWidth {
+                let difference = (((samples[start]-samples[start+1]) >> 1)*side) >> 15
+                samples[start] -= difference
+                samples[start+1] += difference
+            }
+        }
+        return samples.map { Float($0)/32768 }
+        #else
         let gain = highBandRate.map { 1 - CELTMath.exp2(-Float($0)/1024) } ?? 1
         let applyGain = gain < 1 || previousGain < 1
         let applyWidth = channels == 2 && (width < 16384 || previousWidth < 16384)
@@ -44,5 +75,6 @@ struct CELTInputFade: Sendable {
             }
         }
         return result
+        #endif
     }
 }

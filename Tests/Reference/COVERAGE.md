@@ -113,6 +113,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-width.c` replays stereo-width smoothing across silence, correlated stereo, and panned noise. The Swift test verifies all five state words and restores a copy before each of 720 frames.
 
+The fixed-point input-fade oracle checks 80 gain and stereo-width transitions. Four offline packet fixtures cover all 48 forced mode transitions and 147 CBR packets across three applications. The VoIP demo comparison checks 12,144 packets and final ranges at 8, 12, 16 and 48 kHz in mono and stereo.
+
 The fixed-point CELT packet checks exercise 48 kHz mono and stereo at 96 kbit/s. The 19,512-packet CBR, constrained-VBR and VBR matrix compares all four frame sizes at complexities 0, 5, and 10, including the final range of each packet. `fixed-pitch.c` also compares the whitened pitch signal, both pitch searches, and the octave-corrected gain on 384 standard and custom frames.
 
 `check-fixed-loss.py` compares every 48 kHz PCM sample from both decoders on 32 CELT streams, including isolated losses, consecutive losses, the transition from pitch to noise concealment, and return to received packets.

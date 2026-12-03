@@ -4,7 +4,12 @@ import XCTest
 
 final class EncoderModeTests: XCTestCase {
     func testCELTInputFadesAgainstReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "input-fade", withExtension: "txt", subdirectory: "Fixtures"))
+        #if FixedPoint
+        let fixture = "fixed-input-fade"
+        #else
+        let fixture = "input-fade"
+        #endif
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture, withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(rows.count, 80)
         var fade = CELTInputFade()

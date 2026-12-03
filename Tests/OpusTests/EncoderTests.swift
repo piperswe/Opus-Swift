@@ -3,6 +3,12 @@ import XCTest
 @testable import Opus
 
 final class EncoderTests: XCTestCase {
+    #if FixedPoint
+    private let fixturePrefix = "fixed-"
+    #else
+    private let fixturePrefix = ""
+    #endif
+
     func testWidebandSpeechAgainstScalarReference() throws {
         try compareSpeechCorpus(periodic: false)
         try compareSpeechCorpus(periodic: true)
@@ -18,12 +24,7 @@ final class EncoderTests: XCTestCase {
 
     private func compareSpeechCorpus(periodic: Bool, fec: Bool = false, varied: Bool = false) throws {
         let fixture = varied ? "long-speech" : fec ? "redundant-speech" : (periodic ? "voiced" : "unvoiced")
-        #if FixedPoint
-        let resource = "fixed-"+fixture
-        #else
-        let resource = fixture
-        #endif
-        let url = try XCTUnwrap(Bundle.module.url(forResource: resource, withExtension: "bit", subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture, withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
         for channels in 1...2 {
@@ -62,9 +63,8 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor,data.count)
     }
 
-    #if !FixedPoint
     func testModeTransitionPacketsAgainstReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "forced-modes", withExtension: "bit", subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+"forced-modes", withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
         var encoder = try OpusEncoder(sampleRate: 48000, channels: 2, bitrate: 20000, application: .audio)
@@ -113,7 +113,7 @@ final class EncoderTests: XCTestCase {
         try compareDemoCorpus("voip-cbr", application: .voice, bitrate: 20000)
     }
 
-    #if DRED
+    #if DRED && !FixedPoint
     func testDeepRedundancyPacketsAgainstReference() throws {
         try compareDemoCorpus("voip-dred",application: .voice,bitrate: 32000) { encoder in
             encoder.variableBitrate = true
@@ -125,7 +125,7 @@ final class EncoderTests: XCTestCase {
 
     private func compareDemoCorpus(_ fixture: String, application: OpusApplication, bitrate: Int,
                                    configure: (inout OpusEncoder) throws -> Void = { _ in }) throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture,withExtension: "bit",subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture,withExtension: "bit",subdirectory: "Fixtures"))
         let data = try Data(contentsOf: url)
         var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: bitrate,application: application)
         try encoder.setComplexity(10)
@@ -149,7 +149,6 @@ final class EncoderTests: XCTestCase {
         }
         XCTAssertEqual(next,data.count)
     }
-    #endif
 
     func testMinimumPacketSizesAgainstUpstream() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "minimum-packets",withExtension: "txt",subdirectory: "Fixtures"))

@@ -58,9 +58,10 @@ with tempfile.TemporaryDirectory() as tmp:
                                   (args.pcm, options)])
         for rate, band in [(8000, "NB"), (12000, "MB"), (16000, "WB"), (48000, "WB")]:
             for complexity in [0, 5, 10]:
-                options = ["-e", "voip", str(rate), "1", "18000", "-bandwidth", band,
-                           "-framesize", "20", "-complexity", str(complexity)]
-                cases.extend([(args.pcm, options), (args.pcm, options + ["-cbr"])])
+                for channels, bitrate in [(1, 18000), (2, 24000)]:
+                    options = ["-e", "voip", str(rate), str(channels), str(bitrate), "-bandwidth", band,
+                               "-framesize", "20", "-complexity", str(complexity)]
+                    cases.extend([(args.pcm, options), (args.pcm, options + ["-cbr"])])
     elif args.dred:
         for application, rate, fec in [("restricted-lowdelay", 96000, []), ("audio", 48000, []),
                                        ("voip", 32000, []), ("voip", 40000, ["-inbandfec"])]:

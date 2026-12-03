@@ -16,4 +16,4 @@ for encoder in c swift; do
     "$ref/opus_compare" -s "$out/c-decoder.pcm" "$out/swift-decoder.pcm"
 done
 cmp "$out/c-input.pcm" "$out/swift-input.pcm"
-cmp Tests/OpusTests/Fixtures/forced-modes.bit "$out/c-modes.bit"
+cmp "Tests/OpusTests/Fixtures/${5:-}forced-modes.bit" "$out/c-modes.bit"

@@ -24,6 +24,9 @@ cmp Tests/OpusTests/Fixtures/fixed-coarse-energy.txt "$tmp/coarse-energy.txt"
 cmp Tests/OpusTests/Fixtures/fixed-emphasis.txt "$tmp/emphasis.txt"
 "$tmp/comb" > "$tmp/comb.txt"
 cmp Tests/OpusTests/Fixtures/fixed-comb.txt "$tmp/comb.txt"
+"${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/include" -I"$ref/silk" -I"$ref/celt" Tests/Reference/input-fade.c "$ref/.libs/libopus.a" -lm -o "$tmp/fade"
+"$tmp/fade" > "$tmp/fade.txt"
+cmp Tests/OpusTests/Fixtures/fixed-input-fade.txt "$tmp/fade.txt"
 for name in width transient resolution dynalloc vbr stereo-allocation pvq pitch silk-pitch silk-search silk-ltp silk-spectrum silk-shaping; do
     "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/celt" -I"$ref/src" -I"$ref/include" -I"$ref/silk" "Tests/Reference/fixed-$name.c" "$ref/.libs/libopus.a" -lm -o "$tmp/$name"
     "$tmp/$name" > "$tmp/$name.txt"
@@ -50,6 +53,16 @@ for fixture in unvoiced voiced redundant-speech long-speech; do
     esac
     cmp "$tmp/speech.bit" "Tests/OpusTests/Fixtures/fixed-$fixture.bit"
 done
+for spec in restricted-lowdelay:96000:lowdelay-cbr voip:20000:voip-cbr audio:32000:audio-cbr; do
+    IFS=: read -r app rate fixture <<< "$spec"
+    "$ref/opus_demo" -e "$app" 48000 2 "$rate" -cbr "$ref/../corpus.pcm" "$tmp/demo.bit"
+    cmp "$tmp/demo.bit" "Tests/OpusTests/Fixtures/fixed-$fixture.bit"
+done
+cmp "$ref/../modes.bit" Tests/OpusTests/Fixtures/fixed-forced-modes.bit
+if [[ $# -ge 4 ]]; then
+    Tests/Reference/cross-decode.sh "$ref" "$2" "$4" "$tmp" fixed-
+    cmp "$tmp/c-modes.bit" "$tmp/swift-modes.bit"
+fi
 python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$2/opus_demo" "$ref/../corpus.pcm" --fixed
 python3 Tests/Reference/check-fixed-loss.py "$ref/opus_demo" "$2/opus_demo" "$ref/../corpus.pcm"
 python3 Tests/Reference/check-vectors.py "$2/opus_demo" "$ref/opus_compare" "$3"

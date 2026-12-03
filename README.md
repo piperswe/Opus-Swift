@@ -4,7 +4,7 @@ This package implements a floating-point Opus decoder and encoder in Swift. It r
 
 The port is **incomplete**. The default decoder has passed all 12 RFC 8251 vectors in mono and stereo at 8, 12, 16, 24 and 48 kHz, with the final entropy ranges checked, on macOS arm64 and Linux x86-64. The encoder matches all 48 packets and final entropy ranges on the deterministic 48 kHz stereo VBR corpus, including transitions through SILK, hybrid, CELT and back to SILK. Three stereo CBR corpora cover 20 kbit/s VoIP, 32 kbit/s audio and 96 kbit/s restricted low delay, with all 147 packets and ranges matching the scalar release. The constrained-VBR comparison checks another 147 packets at the same rates. The same three settings match across 282 packets with delayed decisions. A 480-packet surround corpus covers 3–8 channels, four frame durations, CBR and VBR. Separate 16 kHz wideband noise and periodic-signal corpora match across 384 SILK packets covering mono and stereo, VBR and CBR, and complexities 0 and 10. Two 192-packet corpora exercise in-band FEC at 25% expected loss, including midstream changes from 20 through 120 ms. Separate long-duration demo comparisons cover 2,824 packets across all three applications. The fixed-point CELT encoder matches all 19,512 packets and entropy ranges in the 48 kHz scalar comparison on macOS and Linux. At 48 kHz the fixed-point decoder also reproduces the release PCM sample for sample in 32 CELT packet-loss scenarios on macOS.
 
-The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 16 kHz forced-speech corpus on macOS, including mono and stereo, in-band FEC and changing packet durations. Independent fixtures cover pitch analysis, long-term prediction, Burg spectral analysis, and noise shaping. Remaining work includes fixed-point mode transitions, portions of the public controls and CLI options, and outstanding upstream test cases.
+The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 16 kHz forced-speech corpus on macOS, including mono and stereo, in-band FEC and changing packet durations. Independent fixtures cover pitch analysis, long-term prediction, Burg spectral analysis, and noise shaping. The fixed-point encoder also matches all 48 forced mode transitions and 12,144 VoIP packets and final ranges on macOS across four API rates, mono and stereo, three complexities, CBR and VBR. Work continues on feature configurations and the remaining upstream test cases.
 
 ## Using the library
 
@@ -29,7 +29,7 @@ The single-stream codec also accepts floating-point PCM and caller-owned buffers
 
 ## Custom modes and fixed-point arithmetic
 
-Enable `CustomModes` to use `OpusCustomMode`, `OpusCustomEncoder` and `OpusCustomDecoder`. Both peers must agree on the mode. The compatibility tests cross-decode 15 frames at ten sample-rate and frame-size combinations from 8 to 96 kHz in mono and stereo. Enable `FixedPoint` to use the integer CELT arithmetic. The tests compare the forward and inverse FFTs and MDCTs at all four standard transform sizes against the fixed-point release.
+Enable `CustomModes` to use `OpusCustomMode`, `OpusCustomEncoder` and `OpusCustomDecoder`. Both peers must agree on the mode. The compatibility tests cross-decode 15 frames at ten sample-rate and frame-size combinations from 8 to 96 kHz in mono and stereo. Enable `FixedPoint` to use integer CELT and SILK arithmetic. The tests compare the forward and inverse FFTs and MDCTs at all four standard transform sizes against the fixed-point release.
 
 ## Optional speech models
 

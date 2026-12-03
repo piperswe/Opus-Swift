@@ -40,5 +40,5 @@ fixedbin=$(swift build -c release --scratch-path "$work/swift-fixed" --show-bin-
 swift build --package-path Native -c release --traits FixedPoint,CustomModes --scratch-path "$work/native-fixed"
 fixednative=$(swift build --package-path Native -c release --scratch-path "$work/native-fixed" --show-bin-path)
 Tests/Reference/verify-custom.sh "$work/fixed/opus-1.5.2" "$fixednative"
-Tests/Reference/verify-fixed.sh "$work/fixed/opus-1.5.2" "$fixedbin" "$vectors"
+Tests/Reference/verify-fixed.sh "$work/fixed/opus-1.5.2" "$fixedbin" "$vectors" "$fixednative"
 exit "$parity"

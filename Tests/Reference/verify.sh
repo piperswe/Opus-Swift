@@ -51,7 +51,7 @@ fixedbin=$(swift build -c release --scratch-path "$tmp/swift-fixed" --show-bin-p
 swift build --package-path Native -c release --traits FixedPoint,CustomModes --scratch-path "$tmp/native-fixed"
 fixednative=$(swift build --package-path Native -c release --scratch-path "$tmp/native-fixed" --show-bin-path)
 Tests/Reference/verify-custom.sh "$tmp/fixed/opus-1.5.2" "$fixednative"
-Tests/Reference/verify-fixed.sh "$tmp/fixed/opus-1.5.2" "$fixedbin" "$tmp/opus_newvectors"
+Tests/Reference/verify-fixed.sh "$tmp/fixed/opus-1.5.2" "$fixedbin" "$tmp/opus_newvectors" "$fixednative"
 failed=0
 docker run --rm --platform linux/amd64 \
     --mount "type=bind,source=$tmp/package,target=/work,readonly" \
