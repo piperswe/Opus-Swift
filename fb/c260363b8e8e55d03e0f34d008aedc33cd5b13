@@ -1,0 +1,46 @@
+Tests/OpusTests/Fixtures/fixed-comb.txt
+  s_321ba37b581bb5::t_3cbe6ef45e921c 1-192
+Tests/Reference/fixed-emphasis.c
+  s_321ba37b581bb5::t_4176037208c627 1-39
+Sources/Opus/CELT/FrameDecoder.swift
+  s_321ba37b581bb5::t_5db0ef1b45cacb 74,320-321,346,349,369,414-415
+  s_321ba37b581bb5::t_3cbe6ef45e921c 11-38,52-57,63,318
+  s_321ba37b581bb5::t_c49411862652c7 39-40,49,409
+Sources/Opus/CELT/Emphasis.swift
+  s_321ba37b581bb5::t_5db0ef1b45cacb 1-73
+Tests/Reference/fixed-comb.c
+  s_321ba37b581bb5::t_3cbe6ef45e921c 1-30
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_5db0ef1b45cacb 145,165,716,1025-1026,1112-1113,1213,1216,1235
+Tests/OpusTests/Fixtures/fixed-emphasis.txt
+  s_321ba37b581bb5::t_4176037208c627 1-192
+Sources/Opus/CELT/Geometry.swift
+  s_321ba37b581bb5::t_3cbe6ef45e921c 35,39-47,50,57
+Sources/Opus/CELT/Prefilter.swift
+  s_321ba37b581bb5::t_3cbe6ef45e921c 71
+  s_321ba37b581bb5::t_c49411862652c7 68
+Tests/OpusTests/FixedFilterTests.swift
+  s_321ba37b581bb5::t_c49411862652c7 1-72
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_c49411862652c7 96-97
+README.md
+  s_321ba37b581bb5::t_c49411862652c7 5
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_d6a00951ec461f 12-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fbc260363b8e8e55d03e0f34d008aedc33cd5b13",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
