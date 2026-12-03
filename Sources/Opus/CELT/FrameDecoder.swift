@@ -228,7 +228,14 @@ struct CELTFrameDecoder {
                                             spread: decoder.spread,resolution: tf[i],dual: dual,bits: b)
             if dual && i == allocation.intensity {
                 dual = false
-                for j in 0..<start { folding.normalized[0][j] = 0.5 * (folding.normalized[0][j] + folding.normalized[1][j]) }
+                for j in 0..<start {
+                    let sum = folding.normalized[0][j]+folding.normalized[1][j]
+                    #if FixedPoint
+                    folding.normalized[0][j] = Float(Int(sum*1024) >> 1)/1024
+                    #else
+                    folding.normalized[0][j] = 0.5*sum
+                    #endif
+                }
             }
             if c == 2 && !dual {
                 let result = decoder.stereo(n: width, bits: b, blocks: blocks,
@@ -265,23 +272,13 @@ struct CELTFrameDecoder {
             for i in bands {
                 let width = (edges[i+1] - edges[i])*m
                 let depth = (1 + allocation.pulses[i]) / width
-                let threshold = 0.5 * CELTMath.exp2(-0.125 * Float(depth))
                 for ch in 0..<c where masks[ch][i] != (1 << m) - 1 {
                     let k = ch*geometry.bands+i
                     let prev1 = c == 1 ? max(previous[i],previous[geometry.bands+i]) : previous[k]
                     let prev2 = c == 1 ? max(prior[i],prior[geometry.bands+i]) : prior[k]
                     let diff = max(0, energies[k]-min(prev1,prev2))
-                    let amp = min(threshold, 2 * CELTMath.exp2(-diff) * (lm == 3 ? 1.41421356 : 1)) / Float(width).squareRoot()
-                    let start = edges[i]*m
-                    for block in 0..<m where masks[ch][i] & (1 << block) == 0 {
-                        for j in stride(from: start+block, to: start+width, by: m) {
-                            seed = seed &* 1664525 &+ 1013904223
-                            spectrum[ch][j] = seed & 0x8000 != 0 ? amp : -amp
-                        }
-                    }
-                    let energy = spectrum[ch][start..<start+width].reduce(Float(1e-15)) { $0+$1*$1 }
-                    let factor = 1 / energy.squareRoot()
-                    for j in start..<start+width { spectrum[ch][j] *= factor }
+                    BandFolding.repair(&spectrum[ch],start: edges[i]*m,width: width,lm: lm,
+                                       mask: masks[ch][i],depth: depth,energyDifference: diff,seed: &seed)
                 }
             }
         }
@@ -301,7 +298,14 @@ struct CELTFrameDecoder {
         }
         if c == 1 && channels == 2 { spectrum.append(spectrum[0]) }
         if c == 2 && channels == 1 {
-            for i in 0..<n { spectrum[0][i] = 0.5 * (spectrum[0][i] + spectrum[1][i]) }
+            for i in 0..<n {
+                #if FixedPoint
+                let left = CELTGeometry.signalQ12(spectrum[0][i]), right = CELTGeometry.signalQ12(spectrum[1][i])
+                spectrum[0][i] = Float((left >> 1)+(right >> 1))/4096
+                #else
+                spectrum[0][i] = 0.5 * (spectrum[0][i] + spectrum[1][i])
+                #endif
+            }
         }
         var pcm = [Float](repeating: 0, count: channels*n/downsample)
         for ch in 0..<channels {

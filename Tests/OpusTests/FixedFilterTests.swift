@@ -4,6 +4,47 @@ import XCTest
 @testable import Opus
 
 final class FixedFilterTests: XCTestCase {
+    func testShortBlockAntiCollapse() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-anti-collapse",withExtension: "txt",subdirectory: "Fixtures"))
+        let hashes = try String(contentsOf: url,encoding: .utf8).split(separator: "\n").map { try XCTUnwrap(UInt32($0)) }
+        let geometry = CELTGeometry.standard
+        var seed: UInt32 = 42, row = 0
+        for lm in 2...3 {
+            let blocks = 1 << lm, fullMask = (1 << blocks)-1
+            for frame in 0..<64 {
+                let channels = 1+frame%2, size = geometry.shortSize*blocks
+                var spectrum = (0..<channels).map { _ in
+                    (0..<size).map { _ -> Float in
+                        seed = seed &* 1664525 &+ 1013904223
+                        return Float(Int32(bitPattern: seed) >> 21)/16384
+                    }
+                }
+                var noise = seed
+                for i in 0..<geometry.bands {
+                    let start = geometry.edges[i]*blocks, width = geometry.edges[i+1]*blocks-start
+                    let energy = 7168-43*i
+                    let previous = (0..<2).map { energy-(frame*803+i*347+$0*621)%20000 }
+                    let prior = [previous[0]+1234,previous[1]-1000]
+                    for ch in 0..<channels {
+                        let mask = (frame*137+i*11+ch*53) & fullMask
+                        if mask == fullMask { continue }
+                        let a = channels == 1 ? previous.max()! : previous[ch]
+                        let b = channels == 1 ? prior.max()! : prior[ch]
+                        let depth = (1+width*((frame+i)%72))/width
+                        BandFolding.repair(&spectrum[ch],start: start,width: width,lm: lm,mask: mask,
+                                           depth: depth,energyDifference: Float(max(0,energy-min(a,b)))/1024,seed: &noise)
+                    }
+                }
+                let hash = spectrum.joined().reduce(UInt32(2166136261)) {
+                    ($0 ^ UInt32(UInt16(truncatingIfNeeded: Int($1*16384)))) &* 16777619
+                }
+                XCTAssertEqual(hash,hashes[row],"lm \(lm), frame \(frame)")
+                row += 1
+            }
+        }
+        XCTAssertEqual(row,hashes.count)
+    }
+
     #if CustomModes
     func testAnalysisAndSynthesisEmphasis() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-emphasis",withExtension: "txt",subdirectory: "Fixtures"))

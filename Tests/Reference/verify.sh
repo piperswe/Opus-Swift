@@ -48,6 +48,9 @@ Tests/Reference/verify-custom.sh "$tmp/optional/opus-1.5.2" "$native"
 Tests/Reference/build.sh "$src" "$tmp/fixed" --enable-fixed-point --enable-custom-modes
 OPUS_FULL_TESTS=1 swift test -c release --traits FixedPoint,CustomModes --scratch-path "$tmp/swift-fixed"
 fixedbin=$(swift build -c release --scratch-path "$tmp/swift-fixed" --show-bin-path)
+swift build --package-path Native -c release --traits FixedPoint,CustomModes --scratch-path "$tmp/native-fixed"
+fixednative=$(swift build --package-path Native -c release --scratch-path "$tmp/native-fixed" --show-bin-path)
+Tests/Reference/verify-custom.sh "$tmp/fixed/opus-1.5.2" "$fixednative"
 Tests/Reference/verify-fixed.sh "$tmp/fixed/opus-1.5.2" "$fixedbin" "$tmp/opus_newvectors"
 failed=0
 docker run --rm --platform linux/amd64 \

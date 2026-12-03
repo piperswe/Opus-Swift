@@ -44,4 +44,31 @@ struct BandFolding {
     }
     mutating func setMask(_ mask: Int, channel: Int, band: Int) { masks[channel][band] = mask }
     var collapseMasks: [[Int]] { masks }
+
+    // Restore energy in empty short blocks using the decoder's per-frame seed.
+    static func repair(_ spectrum: inout [Float], start: Int, width: Int, lm: Int, mask: Int,
+                       depth: Int, energyDifference: Float, seed: inout UInt32) {
+        #if FixedPoint
+        let amp = CELTFixedMath.antiCollapseAmplitude(width: width, depth: depth,
+                                                      energyDifference: Int(energyDifference*1024), lm: lm)
+        #else
+        let threshold = 0.5 * CELTMath.exp2(-0.125 * Float(depth))
+        let amp = min(threshold, 2 * CELTMath.exp2(-energyDifference) * (lm == 3 ? 1.41421356 : 1)) / Float(width).squareRoot()
+        #endif
+        let m = 1 << lm
+        for block in 0..<m where mask & (1 << block) == 0 {
+            for j in stride(from: start+block, to: start+width, by: m) {
+                seed = seed &* 1664525 &+ 1013904223
+                spectrum[j] = seed & 0x8000 != 0 ? amp : -amp
+            }
+        }
+        #if FixedPoint
+        let input = spectrum[start..<start+width].map { Int(($0*16384).rounded()) }
+        spectrum.replaceSubrange(start..<start+width,with: CELTFixedMath.normalize(input,gain: 1,epsilon: 1))
+        #else
+        let energy = spectrum[start..<start+width].reduce(Float(1e-15)) { $0+$1*$1 }
+        let factor = 1 / energy.squareRoot()
+        for j in start..<start+width { spectrum[j] *= factor }
+        #endif
+    }
 }

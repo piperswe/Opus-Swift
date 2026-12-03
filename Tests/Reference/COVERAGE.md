@@ -95,6 +95,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-comb.c` checks all 240 output samples in each of 192 frames against the scalar comb filter. The inputs exercise overlap, gain and pitch changes, saturation, and both in-place and out-of-place filtering. `fixed-emphasis.c` checks analysis and synthesis outputs and all four channel memory words across 192 frames at four custom rates, in mono and stereo, with three resampling factors. `FixedFilterTests` replays both fixtures offline.
 
+`fixed-anti-collapse.c` compares all normalized frequency samples in 128 transient frames with missing time blocks. The fixed-point Native library also runs the 40 custom-mode cross-decodes, with a maximum allowed difference of one Int16 PCM count and exact final ranges. For both fixed-point and neural builds, `check-exports.py` checks all six packaged headers byte for byte, obtains the public C functions from Clang, and links and runs clients referencing every declaration against both libraries.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

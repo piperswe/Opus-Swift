@@ -194,13 +194,13 @@ struct BandDecoder {
         return signBit() == 0 ? 1 : -1
     }
 
-    private func haar(_ samples: inout [Float], stride: Int) {
+    private func haar(_ samples: inout [Float], stride: Int, units: Float = 16384) {
         for base in Swift.stride(from: 0, to: samples.count, by: 2 * stride) {
             for lane in 0..<stride {
                 #if FixedPoint
-                let a = Int((samples[base+lane]*16384).rounded()), b = Int((samples[base+stride+lane]*16384).rounded())
-                samples[base+lane] = Float(CELTFixedMath.p15(23170,a+b))/16384
-                samples[base+stride+lane] = Float(CELTFixedMath.p15(23170,a-b))/16384
+                let a = Int((samples[base+lane]*units).rounded()), b = Int((samples[base+stride+lane]*units).rounded())
+                samples[base+lane] = Float(CELTFixedMath.p15(23170,a+b))/units
+                samples[base+stride+lane] = Float(CELTFixedMath.p15(23170,a-b))/units
                 #else
                 let a = samples[base+lane] * 0.70710678, b = samples[base+stride+lane] * 0.70710678
                 samples[base+lane] = a + b; samples[base+stride+lane] = a - b
@@ -230,13 +230,13 @@ struct BandDecoder {
         var mask = fill, fold = low
         let interleave = [0,1,1,1,2,3,3,3,2,3,3,3,2,3,3,3]
         for k in 0..<combine {
-            if fold != nil { haar(&fold!, stride: 1 << k) }
+            if fold != nil { haar(&fold!, stride: 1 << k, units: 1024) }
             mask = interleave[mask & 15] | (interleave[(mask >> 4) & 15] << 2)
         }
         var b = blocks >> combine
         var divisions = 0
         while (n / b).isMultiple(of: 2) && divisions < -resolution {
-            if fold != nil { haar(&fold!, stride: b) }
+            if fold != nil { haar(&fold!, stride: b, units: 1024) }
             mask |= mask << b; b *= 2; divisions += 1
         }
         if b > 1, let input = fold { fold = reorder(input, groups: b << combine, hadamard: blocks == 1, inverse: false) }
@@ -274,8 +274,14 @@ struct BandDecoder {
             let orthogonal = [-orientation * main.samples[1], orientation * main.samples[0]]
             left = main; right = main
             for i in 0..<2 {
-                let a = (split.angle > 8192 ? orthogonal[i] : main.samples[i]) * split.mid
-                let b = (split.angle > 8192 ? main.samples[i] : orthogonal[i]) * split.side
+                let mid = split.angle > 8192 ? orthogonal[i] : main.samples[i]
+                let side = split.angle > 8192 ? main.samples[i] : orthogonal[i]
+                #if FixedPoint
+                let a = Float(CELTFixedMath.q15(Int(split.mid*32768),Int(mid*16384)))/16384
+                let b = Float(CELTFixedMath.q15(Int(split.side*32768),Int(side*16384)))/16384
+                #else
+                let a = mid*split.mid, b = side*split.side
+                #endif
                 left.samples[i] = a - b; right.samples[i] = a + b
             }
         } else {

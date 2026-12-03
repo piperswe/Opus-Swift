@@ -89,8 +89,18 @@ enum CELTFixedMath {
         return expFraction(x&1023) << (integer+2)
     }
 
+    // Q14 noise amplitude for one collapsed time block (bands.c, anti_collapse).
+    static func antiCollapseAmplitude(width: Int, depth: Int, energyDifference: Int, lm: Int) -> Float {
+        let threshold = min(32767,exp2(-depth*128) >> 1) >> 1
+        var amplitude = energyDifference < 16384 ? 2*min(16383,exp2(-energyDifference) >> 1) : 0
+        if lm == 3 { amplitude = (23170*min(23169,amplitude)) >> 14 }
+        let shift = integerLog(width) >> 1
+        let root = reciprocalRoot(width << (2*(7-shift)))
+        return Float(q15(root,min(threshold,amplitude) >> 1) >> shift)/16384
+    }
+
     static func gain(_ normalized: Float, logEnergy: Float) -> Float {
-        let q = Int(clamping: Int64((max(-1,min(1,normalized))*16384).rounded()))
+        let q = Int(Int16(clamping: Int((normalized*16384).rounded())))
         let lg = Int(Int16(clamping: Int((logEnergy*1024).rounded()))), shift = 16-(lg >> 10)
         if shift > 31 { return 0 }
         let g = shift <= -2 ? 16384 : expFraction(lg&1023)

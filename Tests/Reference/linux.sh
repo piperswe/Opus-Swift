@@ -32,5 +32,8 @@ Tests/Reference/verify-custom.sh "$work/features/opus-1.5.2" "$native"
 Tests/Reference/build.sh "$archive" "$work/fixed" --enable-fixed-point --enable-custom-modes --disable-dependency-tracking
 OPUS_FULL_TESTS=1 swift test -c release --traits FixedPoint,CustomModes --scratch-path "$work/swift-fixed"
 fixedbin=$(swift build -c release --scratch-path "$work/swift-fixed" --show-bin-path)
+swift build --package-path Native -c release --traits FixedPoint,CustomModes --scratch-path "$work/native-fixed"
+fixednative=$(swift build --package-path Native -c release --scratch-path "$work/native-fixed" --show-bin-path)
+Tests/Reference/verify-custom.sh "$work/fixed/opus-1.5.2" "$fixednative"
 Tests/Reference/verify-fixed.sh "$work/fixed/opus-1.5.2" "$fixedbin" "$vectors"
 exit "$parity"

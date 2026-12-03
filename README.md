@@ -40,7 +40,7 @@ swift build --package-path Native -c release --traits DRED,OSCE
 
 ## C callers and tools
 
-The separate package in `Native/` builds the dynamic library `OpusC`. Its include directory contains the original six release headers. The implemented C entry points use Swift codec state in caller-owned or library-allocated storage, with C glue for variadic controls. The headers also declare upstream features whose implementation is still outstanding. Use the C client's own library to query state sizes. The C compatibility checks exercise copying live state with `memcpy`, advancing each copy, and destroying the original.
+The separate package in `Native/` builds the dynamic library `OpusC`. Its include directory contains the original six release headers. The implemented C entry points use Swift codec state in caller-owned or library-allocated storage, with C glue for variadic controls. The compatibility check links all 96 functions declared by those headers against the custom-mode builds and checks their version strings. Use the C client's own library to query state sizes. The C compatibility checks exercise copying live state with `memcpy`, advancing each copy, and destroying the original.
 
 ```sh
 swift build -c release
