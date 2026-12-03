@@ -1,0 +1,29 @@
+Tests/Reference/channel-transition.c
+  s_321ba37b581bb5::t_a2c19e15c50275 1,12-39,41
+Tests/Reference/verify-surround.sh
+  s_321ba37b581bb5::t_a2c19e15c50275 9-10
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_834d9e7e4be1fb 530,596,598,1108,1110-1114
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_a2c19e15c50275 140-155
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_6582d460fe53c8 109-110
+README.md
+  s_321ba37b581bb5::t_6582d460fe53c8 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e14e9a704bf05fd02f873cf871946461bac8c328",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
