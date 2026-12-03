@@ -11,9 +11,10 @@ static uint32_t add_float(uint32_t hash, float value) {
 }
 
 int main(void) {
+    const int shaping_orders[] = {12,14,12,14,16,16,20,20,24,24,24};
     const int orders[] = {6,8,6,8,10,10,12,12,16,16,16};
     for (int rate=8; rate<=16; rate+=4) for (int ms=10; ms<=20; ms+=10) {
-        uint32_t seed=42, hash=2166136261u;
+        uint32_t seed=42, hash=2166136261u, gain_hash=2166136261u, quant_hash=2166136261u;
         for (int frame=0; frame<88; frame++) {
             silk_encoder_state_FLP s={0};
             silk_encoder_control_FLP c={0};
@@ -27,9 +28,16 @@ int main(void) {
             s.sCmn.pitch_LPC_win_length=(ms+4)*rate;
             s.sCmn.pitchEstimationLPCOrder=rate!=16 && order>10 ? 10 : order;
             s.sCmn.first_frame_after_reset=1;
-            s.sCmn.la_shape=5*rate;
-            s.sCmn.shapeWinLength=15*rate;
-            s.sCmn.shapingLPCOrder=12;
+            int complexity=frame%11;
+            s.sCmn.la_shape=(complexity==0 || complexity==2 ? 3 : 5)*rate;
+            s.sCmn.shapeWinLength=5*rate+2*s.sCmn.la_shape;
+            s.sCmn.shapingLPCOrder=shaping_orders[complexity];
+            s.sCmn.warping_Q16=complexity>=4 ? rate*983 : 0;
+            s.sCmn.useCBR=frame%2;
+            s.sCmn.speech_activity_Q8=(151*frame)%256;
+            s.sCmn.input_quality_bands_Q15[0]=(1971*frame)%32768;
+            s.sCmn.input_quality_bands_Q15[1]=(9023*frame)%32768;
+            silk_control_SNR(&s.sCmn,3200+1000*frame);
             float x[720],residual[720];
             for (int i=0; i<(25+ms)*rate; i++) {
                 seed=1664525u*seed+1013904223u;
@@ -41,10 +49,33 @@ int main(void) {
             }
             silk_find_pitch_lags_FLP(&s,&c,residual,x+20*rate,0);
             silk_noise_shape_analysis_FLP(&s,&c,residual+20*rate,x+20*rate);
+            gain_hash=(gain_hash^s.sCmn.SNR_dB_Q7)*16777619u;
+            gain_hash=add_float(gain_hash,c.coding_quality);
+            for (int k=0; k<ms/5; k++) gain_hash=add_float(gain_hash,c.Gains[k]);
+            int lpc_order=rate==16 ? 16 : 10, subframe=5*rate, blocks=ms/5;
+            for(int j=0; j<lpc_order; j++) {
+                c.PredCoef[0][j]=c.PredCoef[1][j]=(j%2 ? -1 : 1)*((j+frame)%7)/64.0f;
+            }
+            float analysis[384];
+            for(int k=0; k<blocks; k++) {
+                float inverse=1/c.Gains[k];
+                for(int i=0; i<subframe+lpc_order; i++)
+                    analysis[k*(subframe+lpc_order)+i]=inverse*x[20*rate-lpc_order+k*subframe+i];
+            }
+            silk_residual_energy_FLP(c.ResNrg,analysis,c.PredCoef,c.Gains,subframe,blocks,lpc_order);
+            s.sShape.LastGainIndex=frame%64;
+            s.sCmn.nStatesDelayedDecision=2;
+            silk_process_gains_FLP(&s,&c,frame%2 ? CODE_CONDITIONALLY : CODE_INDEPENDENTLY);
+            for(int k=0; k<blocks; k++) {
+                quant_hash=(quant_hash^(uint32_t)c.GainsUnq_Q16[k])*16777619u;
+                quant_hash=(quant_hash^(uint32_t)s.sCmn.indices.GainsIndices[k])*16777619u;
+                quant_hash=add_float(quant_hash,c.Gains[k]);
+            }
+            quant_hash=(quant_hash^(uint32_t)s.sShape.LastGainIndex)*16777619u;
             hash=add_float(hash,c.predGain);
             for (int i=0; i<(22+ms)*rate; i++) hash=add_float(hash,residual[i]);
             hash=(hash^s.sCmn.indices.quantOffsetType)*16777619u;
         }
-        printf("%d %d %08x\n",rate,ms,hash);
+        printf("%d %d %08x %08x %08x\n",rate,ms,hash,gain_hash,quant_hash);
     }
 }

@@ -16,7 +16,7 @@ struct SILKAnalysisBuffer: Sendable {
         samples.replaceSubrange(0..<newSamples.count, with: newSamples.map(Float.init))
     }
 
-    mutating func frame(_ input: [Int], rate: Int) -> (history: [Float], signal: [Float], pitchWindow: [Float]) {
+    mutating func frame(_ input: [Int], rate: Int) -> (history: [Float], signal: [Float], window: [Float]) {
         let start = 20*rate, write = start + 5*rate
         samples.replaceSubrange(write..<write+input.count, with: input.map(Float.init))
         for i in 0..<8 {
@@ -24,10 +24,10 @@ struct SILKAnalysisBuffer: Sendable {
         }
         let history = Array(samples[start-16..<start])
         let signal = Array(samples[start..<start+input.count])
-        let pitchWindow = Array(samples.prefix(start+input.count+2*rate))
+        let window = Array(samples.prefix(write+input.count))
         let retained = samples[input.count..<input.count+write]
         samples.replaceSubrange(0..<write, with: retained)
         lastDuration = input.count/rate
-        return (history,signal,pitchWindow)
+        return (history,signal,window)
     }
 }

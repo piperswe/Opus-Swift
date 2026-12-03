@@ -108,11 +108,7 @@ struct SILKSynthesis {
             let delta = index-4, threshold = 8+lastGainIndex
             lastGainIndex = min(63, max(0, lastGainIndex + delta + max(0,delta-threshold)))
         }
-        let logarithm = 2090 + Int((Int64(1907825)*Int64(lastGainIndex)) >> 16)
-        if logarithm >= 3967 { return Int(Int32.max) }
-        let frac = logarithm & 127
-        let base = 1 << (logarithm >> 7)
-        return base + (base >> 7)*(frac + ((frac*(128-frac) * -174) >> 16))
+        return SILKNoiseGains.levelQ16(lastGainIndex)
     }
 
     private func gainRatio(_ a: Int32, _ b: Int32) -> Int {

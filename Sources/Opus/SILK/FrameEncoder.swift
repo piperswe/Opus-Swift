@@ -21,10 +21,11 @@ struct SILKFrameEncoder: Sendable {
     private struct Prediction {
         let spectrum: SILKSpectralQuantizer.Result
         let coefficients: [Float]
+        let gainsQ16: [Int]
     }
 
     private static func prediction(_ input: [Float], previous: [Float], rate: Int,
-                                   complexity: Int, activity: Int, firstFrame: Bool) -> Prediction {
+                                   complexity: Int, activity: Int, firstFrame: Bool, noise: SILKNoiseGains.Result? = nil) -> Prediction {
         let order = rate == 16 ? 16 : 10, subframeLength = rate*5
         let blocks = input.count/subframeLength
         let signal = previous.suffix(order)+input
@@ -32,34 +33,31 @@ struct SILKFrameEncoder: Sendable {
         var analysis = [Float]()
         for k in 0..<blocks {
             let offset = start+k*subframeLength
-            analysis += signal[offset..<(offset+order+subframeLength)]
+            let inverseGain = 1/(noise?.gains[k] ?? 1)
+            analysis += signal[offset..<(offset+order+subframeLength)].map { $0*inverseGain }
         }
         let (a, _) = SILKLinearPrediction.burg(analysis, order: order, blocks: blocks,
-                                             minimumInverseGain: firstFrame ? 0.01 : 0.0001)
+                                             minimumInverseGain: firstFrame ? 0.01 : 0.0001/(0.25+0.75*(noise?.codingQuality ?? 1)))
         let frequencies = SILKLinearPrediction.spectralFrequencies(a.map { Int(($0*65536).rounded(.toNearestOrEven)) })
         var mu = 3146 + ((-268435*activity) >> 16)
         if blocks == 2 { mu += mu >> 1 }
         let survivors = [2,3,2,4,6,6,8,8,16,16,16][complexity]
         let spectrum = SILKSpectralQuantizer.quantize(frequencies, mu: mu, survivors: survivors,
                                                       signalType: activity >= 13 ? 1 : 0)
-        return Prediction(spectrum: spectrum, coefficients: SILKLinearPrediction.coefficients(spectrum.frequencies).map { Float($0)/4096 })
+        let coefficients = SILKLinearPrediction.coefficients(spectrum.frequencies).map { Float($0)/4096 }
+        let gains = noise.map { SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframeLength, noise: $0) } ?? []
+        return Prediction(spectrum: spectrum, coefficients: coefficients, gainsQ16: gains)
     }
 
-    private static let levels = (0..<64).map { index -> Float in
-        let log = 2090+((1907825*index) >> 16), fract = log&127
-        let base = 1 << (log >> 7)
-        let scaled = base+(base >> 7)*(fract+((fract*(128-fract) * -174) >> 16))
-        return Float(min(Int(Int32.max),scaled))/65536
-    }
-
-    private func component(_ input: [Float], channel: Int, rate: Int, gain: Int, active: Bool,
+    private func component(_ input: [Float], channel: Int, rate: Int, gains: SILKNoiseGains.Quantized, active: Bool,
                            candidate: Prediction, initialSeed: Int, offset: Int, penalty: Float = 0, coder: inout RangeEncoder) -> [Float] {
         let index = candidate.spectrum.first, a = candidate.coefficients, order = a.count, subframes = input.count/(5*rate)
         let type = active ? 1 : 0
         coder.silkSymbol(offset,active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
+        let gain = gains.symbols[0]
         coder.silkSymbol(gain/8,T.gain_iCDF,offset: 8*type)
         coder.silkSymbol(gain%8,T.uniform8_iCDF)
-        for _ in 1..<subframes { coder.silkSymbol(4,T.delta_gain_iCDF) }
+        for delta in gains.symbols.dropFirst() { coder.silkSymbol(delta,T.delta_gain_iCDF) }
         let wide = rate == 16
         coder.silkSymbol(index,wide ? T.NLSF_CB1_iCDF_WB : T.NLSF_CB1_iCDF_NB_MB)
         let selection = wide ? T.NLSF_CB2_SELECT_WB : T.NLSF_CB2_SELECT_NB_MB
@@ -72,9 +70,10 @@ struct SILKFrameEncoder: Sendable {
         }
         if subframes == 4 { coder.silkSymbol(4,T.NLSF_interpolation_factor_iCDF) }
         coder.silkSymbol(initialSeed,T.uniform4_iCDF)
-        let step = Self.levels[gain], offsetQ10 = offset == 0 ? 100 : 240
+        let offsetQ10 = offset == 0 ? 100 : 240
         var seed = Int32(initialSeed), history = memory[channel], pulses = [Int]()
-        for x in input {
+        for (i, x) in input.enumerated() {
+            let step = gains.steps[i/(5*rate)]
             var pred: Float = 0
             for k in a.indices { pred += a[k]*history[history.count-k-1] }
             seed = seed &* 196314165 &+ 907633515
@@ -92,7 +91,7 @@ struct SILKFrameEncoder: Sendable {
         return Array(history.suffix(16))
     }
 
-    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, budget: Int, bitrate: Int, toMono: Bool, fec: Bool) throws -> (UInt8,RangeEncoder) {
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, budget: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool) throws -> (UInt8,RangeEncoder) {
         let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
         let duration = pcm.count/channels*1000/sampleRate
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
@@ -143,9 +142,8 @@ struct SILKFrameEncoder: Sendable {
             gainIndex[1] = 10
         }
         let frames = (0..<coded).map { analysisBuffers[$0].frame(samples[$0], rate: rate) }
-        let activityLevels = samples.indices.map { ch in
-            ch < coded ? activity[ch].analyze(samples[ch],rate: rate).activity : 0
-        }
+        let activityResults = (0..<coded).map { activity[$0].analyze(samples[$0], rate: rate) }
+        let activityLevels = samples.indices.map { $0 < coded ? activityResults[$0].activity : 0 }
         previousActivity = activityLevels[0]
         var active = activityLevels.map { $0 >= 13 }
         if midOnly { active[1] = false }
@@ -161,8 +159,16 @@ struct SILKFrameEncoder: Sendable {
             }
             let prior = SILKFrameEncoder()
             let coefficients = Self.prediction(previousMid, previous: prior.memory[0], rate: rate, complexity: complexity, activity: 255, firstFrame: true)
-            let gain = min(63,gainIndex[0]+10)
-            _ = prior.component(previousMid,channel: 0,rate: rate,gain: gain,active: true,candidate: coefficients,initialSeed: (frameSeeds[0]+3)&3,offset: previousMidOffset,penalty: 1.75,coder: &coder)
+            let startGain = min(63,gainIndex[0]+10), limit = budget*8/2
+            var redundancy = coder
+            for gain in startGain...63 {
+                redundancy = coder
+                _ = prior.component(previousMid, channel: 0, rate: rate, gains: .init(constant: gain, blocks: count/(5*rate)),
+                                    active: true, candidate: coefficients, initialSeed: (frameSeeds[0]+3)&3,
+                                    offset: previousMidOffset, penalty: 1.75, coder: &redundancy)
+                if !redundancy.failed && redundancy.tell <= limit { break }
+            }
+            coder = redundancy
         }
         if channels == 2 {
             indices.encode(&coder)
@@ -170,31 +176,40 @@ struct SILKFrameEncoder: Sendable {
         }
         for ch in 0..<coded {
             let target = frames[ch].signal
+            let noise = SILKNoiseGains.analyze(frames[ch].window, rate: rate, complexity: complexity,
+                                               bitrate: rates[ch], cbr: cbr, activity: activityLevels[ch],
+                                               bandQuality: activityResults[ch].quality)
             let coefficients = Self.prediction(target, previous: frames[ch].history, rate: rate, complexity: complexity,
-                                               activity: activityLevels[ch], firstFrame: firstFrame || (ch == 1 && previousMidOnly))
-            let residual = SILKPitchAnalysis.filter(frames[ch].pitchWindow, rate: rate, complexity: complexity).residual
+                                               activity: activityLevels[ch], firstFrame: firstFrame || (ch == 1 && previousMidOnly), noise: noise)
+            let residual = SILKPitchAnalysis.filter(Array(frames[ch].window.dropLast(3*rate)), rate: rate, complexity: complexity).residual
             let offset = SILKPitchAnalysis.unvoicedOffset(residual, rate: rate)
             if ch == 0 { previousMidOffset = offset }
             let remaining = budget*8-3-coder.tell
             let limit = ch == 0 && coded == 2 ? coder.tell + remaining*rates[0]/max(1, rates[0]+rates[1]) : coder.tell+remaining
-            var low = max(0,gainIndex[ch]-16), high = 63
+            let gains = coefficients.gainsQ16
             var best: (RangeEncoder,[Float],Int)?
-            while low <= high {
-                let gain = (low+high)/2
+            var multiplier = 256, lower = 64, upper = 4096
+            for _ in 0..<8 {
+                let q = SILKNoiseGains.quantize(gains, previous: gainIndex[ch], conditional: false, multiplierQ8: multiplier)
                 var trial = coder
-                let history = component(target,channel: ch,rate: rate,gain: gain,active: active[ch],candidate: coefficients,initialSeed: frameSeeds[ch],offset: offset,coder: &trial)
+                let history = component(target, channel: ch, rate: rate, gains: q, active: active[ch],
+                                        candidate: coefficients, initialSeed: frameSeeds[ch], offset: offset, coder: &trial)
                 if !trial.failed && trial.tell <= limit {
-                    best = (trial,history,gain); high = gain-1
-                } else { low = gain+1 }
+                    best = (trial,history,q.last)
+                    if !cbr || trial.tell >= limit-5 { break }
+                    upper = multiplier-1
+                } else { lower = multiplier+1 }
+                if lower > upper { break }
+                multiplier = (lower+upper)/2
             }
             if best == nil {
                 // At low bitrates trade small residuals for fewer coded pulses.
                 // Keep the dither noise floor low by limiting the absolute gain.
                 let peak = target.reduce(Float.zero) { max($0,abs($1)) }
-                let sparseGain = max(gainIndex[ch]-16,Self.levels.firstIndex { $0 >= peak*0.2 } ?? 63)
+                let sparseGain = max(gainIndex[ch]-16,(0..<64).first { Float(SILKNoiseGains.levelQ16($0))/65536 >= peak*0.2 } ?? 63)
                 for penalty: Float in [0.5,1,2,4,8,16] {
                     var trial = coder
-                    let history = component(target,channel: ch,rate: rate,gain: sparseGain,active: active[ch],
+                    let history = component(target,channel: ch,rate: rate,gains: .init(constant: sparseGain, blocks: count/(5*rate)),active: active[ch],
                                             candidate: coefficients,initialSeed: frameSeeds[ch],offset: offset,penalty: penalty,coder: &trial)
                     if !trial.failed && trial.tell <= limit {
                         best = (trial,history,sparseGain)

@@ -435,10 +435,10 @@ public struct OpusEncoder: Sendable {
                 let wantsFEC = inBandFEC && expectedLossPercent > 0
                 let coded: (UInt8,RangeEncoder)
                 do {
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: capacity,budget: budget,bitrate: hybrid ? speechBits : available*8*frequency,toMono: downmixPending,fec: wantsFEC)
+                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: capacity,budget: budget,bitrate: hybrid ? speechBits : available*8*frequency,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: wantsFEC)
                 } catch OpusError.bufferTooSmall where wantsFEC {
                     speech = original
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: capacity,budget: budget,bitrate: hybrid ? speechBits : available*8*frequency,toMono: downmixPending,fec: false)
+                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: capacity,budget: budget,bitrate: hybrid ? speechBits : available*8*frequency,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: false)
                 }
                 let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
                 self.bandwidth = PacketHeader(toc: header).bandwidth
