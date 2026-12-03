@@ -1,0 +1,30 @@
+Tests/Reference/pitch-search.c
+  s_321ba37b581bb5::t_261ebd4823e189 1-35
+Tests/OpusTests/Fixtures/pitch-search.txt
+  s_321ba37b581bb5::t_261ebd4823e189 1-720
+Sources/Opus/SILK/PitchSearch.swift
+  s_321ba37b581bb5::t_f72d0db8fafaa7 1-77,79-162
+  s_321ba37b581bb5::t_7785ebb53a9c82 78
+Tests/OpusTests/PitchSearchTests.swift
+  s_321ba37b581bb5::t_a61be3d65253d6 1-45
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_8ce1d77a15a97a 96-97
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_7d52a9032910bd 31-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b8e8fafcc1e7e70639cc26f7a5b62e63f2b65a5",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
