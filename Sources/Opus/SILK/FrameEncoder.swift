@@ -20,7 +20,8 @@ struct SILKFrameEncoder: Sendable {
 
         static let storageWords = 6+2*SILKEncodedFrame.storageWords
         var words: [UInt32] {
-            var result = ([midOnly ? 1 : 0,indices.joint]+indices.coarse+indices.fine).map(UInt32.init)
+            let header = [midOnly ? 1 : 0,indices.joint]+indices.coarse+indices.fine
+            var result = header.map { UInt32($0) }
             for frame in frames { result += frame?.words ?? Array(repeating: 0,count: SILKEncodedFrame.storageWords) }
             return result
         }
