@@ -1,0 +1,30 @@
+Tests/OpusTests/Fixtures/fixed-dynalloc.txt
+  s_321ba37b581bb5::t_729c9fc67622b4 1-512
+Tests/OpusTests/FixedAllocationTests.swift
+  s_321ba37b581bb5::t_f676a2c055840b 1-38,40-50
+  s_321ba37b581bb5::t_7874fbd6aee0d6 39
+Tests/Reference/fixed-dynalloc.c
+  s_321ba37b581bb5::t_729c9fc67622b4 1-43
+Sources/Opus/CELT/SpectralAnalysis.swift
+  s_321ba37b581bb5::t_7d0e2ef5757685 19-32,34-37,40,42-44,46-49,51-53,55-61,64,67-68,71-72,75,83,86-87,89,91-99,101-107,110-113,115,117-120,125
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_c702667add6db4 106-107
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_14aac832559f9d 33-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "93d7f37cd0f8445512287e1076cf350138cb99d6",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
