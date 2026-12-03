@@ -1,0 +1,37 @@
+Sources/Opus/SILK/FixedSpectralAnalysis.swift
+  s_321ba37b581bb5::t_2c4e6f9898159c 1-99
+Sources/Opus/SILK/FixedBurg.swift
+  s_321ba37b581bb5::t_05bbbd7f4f0c9c 1-120
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_2c4e6f9898159c 94,98-109,111,118,123,126,136-143
+Sources/Opus/SILK/VoiceActivity.swift
+  s_321ba37b581bb5::t_2c4e6f9898159c 34
+Sources/Opus/SILK/FixedPitchAnalysis.swift
+  s_321ba37b581bb5::t_2c4e6f9898159c 70
+Tests/OpusTests/FixedSpectralAnalysisTests.swift
+  s_321ba37b581bb5::t_1081d6b4ab62be 1-43
+Tests/OpusTests/Fixtures/fixed-silk-spectrum.txt
+  s_321ba37b581bb5::t_eb41aa44d37004 1-576
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_dbc9761802bcdb 122-123
+Tests/Reference/fixed-silk-spectrum.c
+  s_321ba37b581bb5::t_620e9546ba01eb 1-56
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_811f0d282f0ed0 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f257cef6dbba6cde60eee95ae116da9d856a0253",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
