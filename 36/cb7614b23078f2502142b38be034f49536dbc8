@@ -1,0 +1,21 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_aa256ecb70d111 43
+Tests/OpusTests/UpstreamPacketParseTests.swift
+  s_321ba37b581bb5::t_c983c7a6baed1a 1-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36cb7614b23078f2502142b38be034f49536dbc8",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
