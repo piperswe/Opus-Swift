@@ -1,0 +1,38 @@
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_720dfdb6714985 162-163,699,701-713,717-718,961,1309-1313,1324-1327,1351-1359
+Tests/Reference/custom-client.c
+  s_321ba37b581bb5::t_d878a29c92cacb 24-25,30-42,44-54,68-76
+  s_321ba37b581bb5::t_3feba1b5248dbb 43
+Native/Sources/CExports/Custom.swift
+  s_321ba37b581bb5::t_8b90d7cfd29956 48,178,199
+  s_321ba37b581bb5::t_4a160f619322d2 177,179-192,197,200,205-208
+Tests/OpusTests/CustomModeTests.swift
+  s_321ba37b581bb5::t_397059908dfdb9 33-62
+Sources/Opus/Custom.swift
+  s_321ba37b581bb5::t_720dfdb6714985 33-54,58,61,64,72,75-76,79-80,96-99,104-109
+  s_321ba37b581bb5::t_8b90d7cfd29956 91-95,134,137,141-142
+Tests/Reference/compare-custom.py
+  s_321ba37b581bb5::t_397059908dfdb9 13-15,28
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_397059908dfdb9 118-119
+Native/Sources/OpusC/headers.c
+  s_321ba37b581bb5::t_4a160f619322d2 287-294,308-313,316-317
+Sources/Opus/CELT/Transforms.swift
+  s_321ba37b581bb5::t_cc521556f30713 145-146,148-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "07f84d63bc22fb1830bf07aac79c9aaa8b335fa1",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
