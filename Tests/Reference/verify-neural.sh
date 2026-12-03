@@ -46,7 +46,13 @@ cmp "$tmp/original/weights_blob.bin" "$tmp/port/weights_blob.bin"
 "$cc" "${flags[@]}" Tests/Reference/deep-client.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/reference-deep"
 "$cc" -I"$ref/include" Tests/Reference/deep-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-deep"
 python3 Tests/Reference/compare-speech.py "$tmp" "$bin" "$root/Tests/OpusTests/Fixtures"
+"$cc" "${flags[@]}" Tests/Reference/training-reference.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/training"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
+    python3 Tests/Reference/compare-training.py "$tmp/training" "$bin/dump_data" --complete
     "$cc" -O2 -I"$ref/include" "$ref/tests/test_opus_dred.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/test-dred"
     "$tmp/test-dred" 42
+else
+    python3 Tests/Reference/compare-training.py "$tmp/training" "$bin/dump_data"
+    # The first gain change for this seed exercises the 0.01 double multiplier on both hosts.
+    python3 Tests/Reference/compare-training.py "$tmp/training" "$bin/dump_data" --seed 16781
 fi

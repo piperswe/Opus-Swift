@@ -52,7 +52,9 @@ func run() throws {
         guard let n = FileHandle(forReadingAtPath: args[2]) else { abortDemo("Error opening noise file: \(args[2])") }
         noise = n; noiseSize = Int(try n.seekToEnd()); try n.seek(toOffset: 0)
     }
-    var generator = DemoRandom(seed: UInt32(ProcessInfo.processInfo.processIdentifier))
+    let process = ProcessInfo.processInfo
+    let seed = process.environment["OPUS_TRAINING_SEED"].flatMap(UInt32.init) ?? UInt32(process.processIdentifier)
+    var generator = DemoRandom(seed: seed)
     var analysis = try LPCNetAnalysis(), highpass = Biquad(), response = Biquad()
     var a: [Float] = [0,0], b: [Float] = [0,0], noiseGain: Float = 0, gain: Float = 1, lastGain: Float = 1
     var emphasis: Float = 0, delay = [Int16](repeating: 0,count: 80)
@@ -72,7 +74,7 @@ func run() throws {
         if training && sinceGain > 2821 {
             gain = Float(pow(10,Double(-30+generator.next()%40)/20))
             if generator.next() & 1 != 0 { gain = -gain }
-            if generator.next()%20 == 0 { gain *= 0.01 }
+            if generator.next()%20 == 0 { gain = Float(Double(gain)*0.01) }
             if !pitch && generator.next()%100 == 0 { gain = 0 }
             sinceGain = 0
             let coeffs = (0..<4).map { _ in Float(0.75*Double(Float(Double(generator.next())/Double(Int32.max)-0.5))) }
@@ -105,7 +107,7 @@ func run() throws {
             let preemphasized = x.map { value -> Int16 in
                 let sample = value+emphasis
                 emphasis = -0.85*value
-                return Int16(min(32767,max(-32767,floor(0.5+sample)))).littleEndian
+                return Int16(min(32767,max(-32767,floor(0.5+Double(sample))))).littleEndian
             }
             let frame = delay+preemphasized.prefix(80)
             try frame.withUnsafeBytes { try audio.write(contentsOf: Data($0)) }
