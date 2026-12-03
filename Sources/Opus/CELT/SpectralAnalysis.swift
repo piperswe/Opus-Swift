@@ -2,13 +2,15 @@
 import Foundation
 
 struct CELTSpectralAnalysis {
+    var maximumDepth: Float = -31.9
+    var totalBoost = 0
     var offsets: [Int]
     var importance: [Int]
     var spreadWeight: [Int]
 
     init(logEnergy: [Float], longEnergy: [Float], previous: [Float], geometry: CELTGeometry,
          channels: Int, bands: Range<Int>, lm: Int, capacity: Int, depth: Int,
-         transient: Bool, vbr: Bool, constrained: Bool) {
+         transient: Bool, vbr: Bool, constrained: Bool, leakage: [UInt8] = []) {
         let end = bands.upperBound, count = geometry.bands
         offsets = .init(repeating: 0,count: end)
         importance = .init(repeating: 13,count: end)
@@ -24,7 +26,8 @@ struct CELTSpectralAnalysis {
         var mask = signal
         for i in 1..<end { mask[i] = max(mask[i],mask[i-1]-2) }
         for i in (0..<end-1).reversed() { mask[i] = max(mask[i],mask[i+1]-3) }
-        let floor = max(0,(signal.max() ?? 0)-12)
+        maximumDepth = max(maximumDepth,signal.max() ?? maximumDepth)
+        let floor = max(0,maximumDepth-12)
         for i in 0..<end {
             let smr = signal[i]-max(mask[i],floor)
             spreadWeight[i] = 32 >> min(5,max(0,-Int(Foundation.floor(0.5+smr))))
@@ -64,10 +67,12 @@ struct CELTSpectralAnalysis {
             if (!vbr || constrained) && !transient { excess *= 0.5 }
             if i < 8 { excess *= 2 }
             if i >= 12 { excess *= 0.5 }
+            if i < leakage.count { excess += Float(leakage[i])/64 }
             excess = min(4,excess)
             let width = channels*(geometry.edges[i+1]-geometry.edges[i]) << lm
             let quantum = min(8*width,max(48,width))
             let boost = width < 6 ? Int(excess) : (width > 48 ? Int(8*excess) : Int(excess*Float(width)/6))
+            if total > (2*capacity/3)*64 && (!vbr || (constrained && !transient)) { continue }
             if (!vbr || (constrained && !transient)) && (total+boost*quantum)/64 > 2*capacity/3 {
                 offsets[i] = max(0,(2*capacity/3)*64-total)
                 // Importance is still used by the time-frequency search in later bands.
@@ -77,6 +82,7 @@ struct CELTSpectralAnalysis {
                 total += boost*quantum
             }
         }
+        totalBoost = (!vbr || (constrained && !transient)) ? min(total,(2*capacity/3)*64) : total
     }
 
     static func haar(_ data: inout [Float], step: Int) {

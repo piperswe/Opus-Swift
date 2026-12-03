@@ -26,8 +26,10 @@ int main(void) {
             offset += n;
             AnalysisInfo out = {0};
             run_analysis(&analysis, mode, pcm, n, n, 0, -2, ch, rates[r], 16, downmix_int, &out);
-            printf("%d %d %d %d %.8g %.8g %.8g\n", rates[r], ch, n, out.valid ? out.bandwidth : -1,
-                out.music_prob, out.music_prob_min, out.music_prob_max);
+            printf("%d %d %d %d %.8g %.8g %.8g %.8g %.8g %.8g %.8g", rates[r], ch, n, out.valid ? out.bandwidth : -1,
+                out.music_prob, out.music_prob_min, out.music_prob_max, out.tonality, out.tonality_slope, out.activity, out.max_pitch_ratio);
+            for (int i = 0; i < 19; ++i) printf(" %u", (unsigned)out.leak_boost[i]);
+            putchar('\n');
         }
     }
     return 0;

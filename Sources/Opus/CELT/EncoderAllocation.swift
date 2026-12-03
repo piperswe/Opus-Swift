@@ -3,6 +3,7 @@ import Foundation
 
 struct EncoderAllocation {
     var intensity = 0, previousCoded = 0, tonalAverage = 256
+    var stereoSaving: Float = 0
     var spread = CELTSpread.normal
 
     mutating func chooseIntensity(equivalentRate: Int, bands: Range<Int>) {
@@ -26,9 +27,9 @@ struct EncoderAllocation {
         return Float(2*count+(lm <= 1 ? 5 : 13))*0.707107*ms > Float(2*count)*lr
     }
 
-    func trim(_ spectrum: [[Float]], logEnergy: [Float], bands: Range<Int>, geometry: CELTGeometry,
-              equivalentRate: Int, lm: Int, tfEstimate: Float) -> Int {
-        guard bands.lowerBound == 0, bands.count > 1 else { return 5 }
+    mutating func trim(_ spectrum: [[Float]], logEnergy: [Float], bands: Range<Int>, geometry: CELTGeometry,
+              equivalentRate: Int, lm: Int, tfEstimate: Float, toneSlope: Float? = nil) -> Int {
+        guard bands.lowerBound == 0, bands.count > 1 else { stereoSaving = 0; return 5 }
         var value: Float = equivalentRate < 64000 ? 4 : (equivalentRate < 80000 ? 4+Float((equivalentRate-64000) >> 10)/16 : 5)
         if spectrum.count == 2 {
             var sum: Float = 0
@@ -37,7 +38,17 @@ struct EncoderAllocation {
                 sum += range.reduce(0) { $0+spectrum[0][$1]*spectrum[1][$1] }
             }
             let corr = min(1,abs(sum*0.125))
-            value += max(-4,0.75*CELTMath.log2(1.001-corr*corr))
+            let logXC = CELTMath.log2(1.001-corr*corr)
+            var minimum = corr
+            if intensity > 8 {
+                for i in 8..<intensity {
+                    let range = (geometry.edges[i] << lm)..<(geometry.edges[i+1] << lm)
+                    let partial = range.reduce(Float(0)) { $0+spectrum[0][$1]*spectrum[1][$1] }
+                    minimum = min(minimum,abs(partial))
+                }
+            }
+            stereoSaving = min(stereoSaving+0.25,-0.5*max(0.5*logXC,CELTMath.log2(1.001-minimum*minimum)))
+            value += max(-4,0.75*logXC)
         }
         var difference: Float = 0
         for ch in spectrum.indices {
@@ -48,6 +59,7 @@ struct EncoderAllocation {
         difference /= Float(spectrum.count*(bands.count-1))
         value -= min(2,max(-2,(difference+1)/6))
         value -= 2*tfEstimate
+        if let toneSlope { value -= max(-2,min(2,2*(toneSlope+0.05))) }
         return max(0,min(10,Int(floor(0.5+value))))
     }
 

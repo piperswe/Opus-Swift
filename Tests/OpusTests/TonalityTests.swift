@@ -26,6 +26,12 @@ final class TonalityTests: XCTestCase {
             let context = "\(rate) Hz, \(channels) channels, frame \(frame)"
             XCTAssertEqual(actual?.bandwidth ?? -1, bandwidth, context)
             if let actual {
+                let spectral = actual.spectrum
+                let values = [spectral.tone, spectral.slope, spectral.activity, spectral.pitchRatio]
+                for (value,field) in zip(values,fields[7..<11]) {
+                    XCTAssertEqual(value,try XCTUnwrap(Float(field)),accuracy: 0.00005,context)
+                }
+                XCTAssertEqual(spectral.leakage,fields.dropFirst(11).compactMap { UInt8($0) },context)
                 for (value, field) in zip([actual.music,actual.minimum,actual.maximum], fields.dropFirst(4)) {
                     let expected = try XCTUnwrap(Float(field))
                     XCTAssertEqual(value, expected, accuracy: 0.00005, context)

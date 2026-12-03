@@ -2,9 +2,14 @@
 import Foundation
 
 struct TonalityAnalysis: Sendable {
+    struct Spectrum: Sendable {
+        var tone: Float = 0, slope: Float = 0, activity: Float = 0, pitchRatio: Float = 1
+        var leakage = [UInt8](repeating: 0, count: 19)
+    }
     struct Observation: Sendable {
         var music: Float = 0, activity: Float = 0
         var bandwidth = -1
+        var spectrum = Spectrum()
     }
 
     static let fft = try! CELTFFT(size: 480, standardRoots: TonalityTables.roots)
@@ -53,7 +58,7 @@ struct TonalityAnalysis: Sendable {
         hp += Float(power)
     }
 
-    mutating func analyze(_ pcm: [Float], channels: Int, sampleRate: Int, lsb: Int) -> (music: Float, minimum: Float, maximum: Float, bandwidth: Int)? {
+    mutating func analyze(_ pcm: [Float], channels: Int, sampleRate: Int, lsb: Int) -> (music: Float, minimum: Float, maximum: Float, bandwidth: Int, spectrum: Spectrum)? {
         var offset = 0
         while offset < pcm.count {
             let remaining = (720-input.count)*sampleRate/24000*channels
@@ -77,11 +82,14 @@ struct TonalityAnalysis: Sendable {
         if pos == write { pos = (pos+99)%100 }
         let current = records[pos]
         guard current.bandwidth >= 0 else { return nil }
+        var stats = current.spectrum, tones = stats.tone, peak = stats.tone, seen = 1
         var widest = current.bandwidth, span = 6, next = pos
         for _ in 0..<3 {
             next = (next+1)%100
             if next == write { break }
             widest = max(widest, records[next].bandwidth)
+            tones += records[next].spectrum.tone
+            peak = max(peak,records[next].spectrum.tone); seen += 1
             span -= 1
         }
         next = pos
@@ -118,7 +126,8 @@ struct TonalityAnalysis: Sendable {
             minimum += blend*(max(0, lo-0.1*activity)-minimum)
             maximum += blend*(min(1, hi+0.1*activity)-maximum)
         }
-        return (average, minimum, maximum, widest)
+        stats.tone = max(tones/Float(seen),peak-0.2)
+        return (average, minimum, maximum, widest, stats)
     }
 
     private mutating func observe(sampleRate: Int, lsb: Int) -> Observation {
@@ -159,6 +168,10 @@ struct TonalityAnalysis: Sendable {
         var frameNoise: Float = 0, frameStationarity: Float = 0, relative: Float = 0
         var frameTone: Float = 0, maxTone: Float = 0, slope: Float = 0, level: Float = 0
         var maxEnergy: Float = 0, mask: Float = 0, detected = 0
+        var belowPitch: Float = 0, abovePitch: Float = 0
+        let dc = spectrum[0]
+        let lowEnergy = power[1..<4].reduce(4*dc.x*dc.x+4*dc.y*dc.y,+)
+        var bandLevels = [0.7213475*Float(log(Double(lowEnergy+1e-10)))]
         var masked = [Bool](repeating: false, count: 19)
         var logEnergy = [Float](repeating: 0, count: 18)
         let floorLevel: Float = 5.7e-4/Float(1 << max(0, lsb-8))
@@ -173,6 +186,8 @@ struct TonalityAnalysis: Sendable {
             }
             guard e < 1e9 else { return Observation() }
             let logE = Float(log(Double(e+1e-10)))
+            bandLevels.append(0.7213475*logE)
+            if range.lowerBound < 64 { belowPitch += e } else { abovePitch += e }
             energy[slot*18+b] = e
             logs[slot*18+b] = logE
             logEnergy[b] = logE
@@ -203,6 +218,7 @@ struct TonalityAnalysis: Sendable {
         }
         if sampleRate == 48000 {
             let e = hp*(1/Float(3600)), ratio: Float = bandwidth == 20 ? 10 : 30
+            abovePitch += e
             meanEnergy[18] = max((1-decay)*meanEnergy[18], e)
             if meanEnergy[18] > 3*ratio*floorPower*160 || e > ratio*floorPower*160 { detected = 20 }
             masked[18] = e < (bandwidth == 20 ? 0.01 : 0.05)*mask
@@ -262,12 +278,29 @@ struct TonalityAnalysis: Sendable {
         features[23] = slope/64+0.069216
         features[24] = lowCount-0.067930
         let result = TonalityNetwork.classify(features, state: &recurrent)
-        return Observation(music: result.music, activity: result.activity, bandwidth: bandwidth)
+        var from = bandLevels, to = bandLevels.map { $0-2.5 }
+        for i in 1..<bandLevels.count {
+            let step = Float(Self.bands[i]-Self.bands[i-1])*0.5
+            from[i] = min(from[i],from[i-1]+step)
+            to[i] = max(to[i],to[i-1]-step)
+        }
+        for i in (0..<17).reversed() {
+            let step = Float(Self.bands[i+1]-Self.bands[i])*0.5
+            from[i] = min(from[i],from[i+1]+step)
+            to[i] = max(to[i],to[i+1]-step)
+        }
+        let leak = bandLevels.indices.map { i in
+            let boost = max(0,to[i]-bandLevels[i])+max(0,bandLevels[i]-(from[i]+2.5))
+            return UInt8(clamping: Int(floor(0.5+64*boost)))
+        }
+        let stats = Spectrum(tone: tone,slope: slope/64,activity: frameNoise+(1-frameNoise)*relative,
+                             pitchRatio: abovePitch > belowPitch ? belowPitch/abovePitch : 1,leakage: leak)
+        return Observation(music: result.music, activity: result.activity, bandwidth: bandwidth,spectrum: stats)
     }
 }
 
 extension TonalityAnalysis {
-    static let storageWords = 720+720+54+19+288+32+4+9+24+3+4+7+300
+    static let storageWords = 720+720+54+19+288+32+4+9+24+3+4+7+1200
 
     func save() -> [UInt32] {
         var words = [count, slot, bandwidth, write, read, subframe, input.count].map(UInt32.init)
@@ -277,6 +310,13 @@ extension TonalityAnalysis {
         }
         words += repeatElement(0, count: 720-input.count)
         for record in records {
+            let stats = record.spectrum
+            words += [stats.tone.bitPattern,stats.slope.bitPattern,stats.activity.bitPattern,stats.pitchRatio.bitPattern]
+            for i in stride(from: 0,to: 19,by: 4) {
+                var word: UInt32 = 0
+                for j in i..<min(19,i+4) { word |= UInt32(stats.leakage[j]) << (8*(j-i)) }
+                words.append(word)
+            }
             words += [record.music.bitPattern, record.activity.bitPattern, UInt32(record.bandwidth+1)]
         }
         return words
@@ -303,7 +343,11 @@ extension TonalityAnalysis {
         hp = values[0]; loudness = values[1]; lowCount = values[2]; tone = values[3]
         input = Array(floats(720).prefix(samples))
         for i in records.indices {
-            records[i] = Observation(music: Float(bitPattern: data[cursor]), activity: Float(bitPattern: data[cursor+1]), bandwidth: Int(data[cursor+2])-1)
+            let values = floats(4)
+            let leak = (0..<19).map { UInt8(truncatingIfNeeded: data[cursor+$0/4] >> (8*($0%4))) }
+            cursor += 5
+            let stats = Spectrum(tone: values[0],slope: values[1],activity: values[2],pitchRatio: values[3],leakage: leak)
+            records[i] = Observation(music: Float(bitPattern: data[cursor]), activity: Float(bitPattern: data[cursor+1]), bandwidth: Int(data[cursor+2])-1,spectrum: stats)
             cursor += 3
         }
     }

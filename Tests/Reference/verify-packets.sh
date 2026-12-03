@@ -64,7 +64,7 @@ if len(reference) != len(actual):
     raise SystemExit("Tonality reference frame count differs")
 for i, (left, right) in enumerate(zip(reference, actual)):
     a, b = left.split(), right.split()
-    if a[:4] != b[:4] or any(not math.isclose(float(x), float(y), abs_tol=5e-5) for x, y in zip(a[4:], b[4:])):
+    if len(a) != len(b) or a[:4] != b[:4] or any(not math.isclose(float(x), float(y), abs_tol=5e-5) for x, y in zip(a[4:], b[4:])):
         raise SystemExit(f"Tonality reference differs at row {i+1}: {left} / {right}")
 PYTHON
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/minimum-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/minimum-packets"

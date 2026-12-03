@@ -1,0 +1,70 @@
+// Floating-point rate model and reservoir from celt/celt_encoder.c.
+// Copyright 2007–2011 Xiph.Org Foundation and contributors. See LICENSE.
+struct CELTVariableBitrate: Sendable {
+    var reservoir = 0, drift = 0, frames = 0
+    var average: Float = 0
+
+    mutating func measure(_ energies: [Float], bands: Range<Int>, stride: Int, channels: Int,
+                          transient: Bool, lm: Int) -> Float {
+        var follow: Float = -10, sum: Float = 0
+        let offset = transient ? Float(lm)*0.5 : 0
+        for i in bands {
+            follow = max(follow-1,energies[i]-offset)
+            if channels == 2 { follow = max(follow,energies[stride+i]-offset) }
+            sum += follow
+        }
+        let change = min(3,max(-1.5,sum/Float(bands.count)-average))
+        average += 0.02*change
+        return change
+    }
+
+    func target(rate: Int, equivalent: Int, lm: Int, channels: Int, geometry: CELTGeometry,
+                allocation: EncoderAllocation, constrained: Bool, boost: Int, depth: Float,
+                transient: Float, temporal: Float, pitchChanged: Bool, analysis: TonalityAnalysis.Spectrum?) -> Int {
+        let base = rate-(40*channels+20)*8 + (constrained ? ((-drift) >> (geometry.maxLM-lm)) : 0)
+        let bands = allocation.previousCoded == 0 ? geometry.bands : allocation.previousCoded
+        let stereoBands = min(allocation.intensity,bands)
+        let side = channels == 2 ? geometry.edges[stereoBands] << lm : 0
+        let bins = (geometry.edges[bands] << lm)+side
+        var target = base
+        if let analysis, analysis.activity < 0.4 { target -= Int(Float(bins*8)*(0.4-analysis.activity)) }
+        if channels == 2 {
+            let degrees = side-stereoBands
+            let fraction = 0.8*Float(degrees)/Float(bins)
+            target -= Int(min(fraction*Float(target),(min(1,allocation.stereoSaving)-0.1)*Float(degrees*8)))
+        }
+        target += boost-(19 << lm)
+        target += Int((transient-0.044)*Float(target))
+        if let analysis {
+            let tonal = max(0,analysis.tone-0.15)-0.12
+            target += Int(Float(bins*8)*1.2*tonal)
+            if pitchChanged { target += Int(Float(bins*8)*0.8) }
+        }
+        let floor = Int(Float(channels*(geometry.edges[geometry.bands-2] << lm)*8)*depth)
+        target = min(target,max(floor,target >> 2))
+        if constrained { target = base+Int(0.67*Float(target-base)) }
+        if transient < 0.2 {
+            let amount = Float(max(0,min(32000,96000-equivalent)))*0.0000031
+            target += Int(temporal*amount*Float(target))
+        }
+        return min(2*base,target)
+    }
+
+    mutating func bytes(target: Int, rate: Int, minimum: Int, maximum: Int, lmDiff: Int,
+                        constrained: Bool, silent: Bool = false) -> Int {
+        var bytes = min(maximum,max(minimum,(target+32) >> 6))
+        if silent { bytes = min(2,maximum) }
+        let alpha: Float
+        if frames < 970 { frames += 1; alpha = 1/Float(frames+20) } else { alpha = 0.001 }
+        if constrained {
+            reservoir += bytes*64-rate
+            let delta = silent ? 0 : target-rate
+            drift += Int(alpha*Float(delta << lmDiff))
+            if reservoir < 0 {
+                if !silent { bytes -= reservoir/64 }
+                reservoir = 0
+            }
+        }
+        return min(maximum,bytes)
+    }
+}

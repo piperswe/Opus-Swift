@@ -42,12 +42,13 @@ struct CELTPrefilter {
     }
 
     mutating func apply(_ time: inout [[Float]], geometry: CELTGeometry, enabled: Bool,
-                        capacity: Int, loss: Int) -> (period: Int, gainIndex: Int, tap: Int)? {
+                        capacity: Int, loss: Int, pitchRatio: Float = 1) -> (period: Int, gainIndex: Int, tap: Int)? {
         let overlap = geometry.window.count, n = time[0].count-overlap
         let original = time.indices.map { history[$0]+time[$0].dropFirst(overlap) }
         var (period,gain) = enabled ? periodAndGain(original,count: n) : (15,Float.zero)
         period = min(1022,period)
         gain *= loss > 8 ? 0 : (loss > 4 ? 0.175 : (loss > 2 ? 0.35 : 0.7))
+        gain *= pitchRatio
         var threshold: Float = abs(period-previous.period)*10 > period ? 0.4 : 0.2
         if capacity < 25 { threshold += 0.1 }
         if capacity < 35 { threshold += 0.1 }
