@@ -53,6 +53,7 @@ public struct OpusEncoder: Sendable {
     public var frameDuration = OpusFrameDuration.argument
     public var discontinuousTransmission = false
     public var predictionDisabled = false
+    private var celtPredictionDisabled = false
     public var phaseInversionDisabled = false
     public private(set) var lsbDepth = 24
     var surroundEnergy: [Float]?
@@ -592,12 +593,12 @@ public struct OpusEncoder: Sendable {
                 }
                 _ = try speech.encode(warmup,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,
                                       complexity: 0,capacity: 0,maxBits: 0,bitrate: speechBits,cbr: false,
-                                      toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,prefill: true,activityDecision: activity)
+                                      toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,reducedDependency: predictionDisabled,prefill: true,activityDecision: activity)
             }
             let coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,
                                           complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,
                                           cbr: !variableBitrate && !hybrid && configuration.reservedRate == 0,toMono: downmixPending,fec: useFEC,loss: expectedLossPercent,
-                                          activityDecision: activity,dtx: useSpeechDTX)
+                                          reducedDependency: predictionDisabled,activityDecision: activity,dtx: useSpeechDTX)
             let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
             if ready > 0 && last {
                 extra = control.redundancyBytes(capacity: space,channels: codedChannels)
@@ -654,7 +655,7 @@ public struct OpusEncoder: Sendable {
         let length = sampleRate/200*self.channels
         var redundant = [UInt8](), redundantRange: UInt32 = 0
         if extra > 0 && celtFirst {
-            redundant = try encodeFrame(Array(pcm.prefix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels, forceIntra: bandwidthChange, constantRate: true)
+            redundant = try encodeFrame(Array(pcm.prefix(length)), lm: 1, end: end, capacity: extra, codedChannels: channels, forceIntra: bandwidthChange, reusePrediction: !hybrid, constantRate: true)
             redundantRange = finalRange
             resetCELT()
         }
@@ -692,7 +693,7 @@ public struct OpusEncoder: Sendable {
     }
 
     mutating func encodeFrame(_ pcm: [Float], lm: Int, end: Int, capacity maximumCapacity: Int,
-                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false, signalling: Bool = false, customBitrate: Int? = nil) throws -> [UInt8] {
+                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, reusePrediction: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false, signalling: Bool = false, customBitrate: Int? = nil) throws -> [UInt8] {
         let frameRate = 400 >> lm
         var vbrRate = hybridRate.map { ($0*8+frameRate/2)/frameRate }
         var frameCapacity = maximumCapacity
@@ -712,7 +713,9 @@ public struct OpusEncoder: Sendable {
         if let vbrRate, constrained {
             capacity = min(frameCapacity,max(2,(2*vbrRate-vbr.reservoir) >> 6))
         } else { capacity = frameCapacity }
-        let disablePrediction = predictionDisabled || forceIntra
+        // The leading redundancy on entry to SILK uses the preceding CELT prediction setting.
+        let disablePrediction = forceIntra || (reusePrediction ? celtPredictionDisabled : predictionDisabled)
+        celtPredictionDisabled = disablePrediction
         let m = 1 << lm, n = geometry.shortSize*m, up = geometry.rate/sampleRate, c = codedChannels ?? channels
         let edges = geometry.edges, bands = firstBand..<end
         #if FixedPoint
@@ -1131,7 +1134,7 @@ extension OpusEncoder {
                  UInt32(requestedBandwidth?.rawValue ?? 0),UInt32(bandwidth.rawValue),UInt32(forcedChannels ?? 0),
                  mode | UInt32(complexity << 8),UInt32(lastFrameSize),UInt32(bitPattern: rate)]
         let flags = (discontinuousTransmission ? 1 : 0) | (predictionDisabled ? 2 : 0) | (phaseInversionDisabled ? 4 : 0) | (preparedForCELT ? 8 : 0) | (downmixPending ? 16 : 0)
-        data += [UInt32(flags | (isLFE ? 128 : 0) | (lsbDepth << 8) | (Int(frameDuration.rawValue-5000) << 16)),UInt32(quietDuration)]
+        data += [UInt32(flags | (celtPredictionDisabled ? 64 : 0) | (isLFE ? 128 : 0) | (lsbDepth << 8) | (Int(frameDuration.rawValue-5000) << 16)),UInt32(quietDuration)]
         data += allocationWords
         data += [delayedIntra.bitPattern, UInt32(consecutiveTransients)]
         for a in [energyError,energies] { data += a.map(\.bitPattern) }
@@ -1212,6 +1215,7 @@ extension OpusEncoder {
         discontinuousTransmission = words[19]&1 != 0; predictionDisabled = words[19]&2 != 0
         isLFE = words[19]&128 != 0; phaseInversionDisabled = words[19]&4 != 0; lsbDepth = Int((words[19] >> 8)&255)
         frameDuration = OpusFrameDuration(rawValue: Int32(words[19] >> 16)+5000) ?? .argument
+        celtPredictionDisabled = words[19]&64 != 0
         preparedForCELT = words[19]&8 != 0
         downmixPending = words[19]&16 != 0
         quietDuration = Int(words[20]); restoreAllocation(words+21)

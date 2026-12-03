@@ -244,7 +244,8 @@ struct SILKFrameEncoder: Sendable {
         throw OpusError.internalError
     }
 
-    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int, prefill: Bool = false, activityDecision: Bool? = nil, dtx: Bool = false) throws -> (UInt8,RangeEncoder) {
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int, reducedDependency: Bool, prefill: Bool = false, activityDecision: Bool? = nil, dtx: Bool = false) throws -> (UInt8,RangeEncoder) {
+        if reducedDependency { hasEncodedFrame = false }
         let duration = pcm.count/channels*1000/sampleRate
         let blockCount = max(1,duration/20), blockSize = pcm.count/blockCount
         var packet = Packet(coder: RangeEncoder(capacity: capacity), count: blockCount)

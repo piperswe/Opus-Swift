@@ -10,20 +10,23 @@ final class EncoderTests: XCTestCase {
     #endif
 
     func testWidebandSpeechAgainstScalarReference() throws {
-        try compareSpeechCorpus(periodic: false)
-        try compareSpeechCorpus(periodic: true)
+        try compareSpeechCorpus("unvoiced", periodic: false)
+        try compareSpeechCorpus("voiced", periodic: true)
     }
 
     func testInBandRedundancyAgainstScalarReference() throws {
-        try compareSpeechCorpus(periodic: true,fec: true)
+        try compareSpeechCorpus("redundant-speech", periodic: true,fec: true)
     }
 
     func testLongPacketsWithRedundancy() throws {
-        try compareSpeechCorpus(periodic: true,fec: true,varied: true)
+        try compareSpeechCorpus("long-speech", periodic: true,fec: true,varied: true)
     }
 
-    private func compareSpeechCorpus(periodic: Bool, fec: Bool = false, varied: Bool = false) throws {
-        let fixture = varied ? "long-speech" : fec ? "redundant-speech" : (periodic ? "voiced" : "unvoiced")
+    func testReducedDependencyAcrossSpeechSettings() throws {
+        try compareSpeechCorpus("reduced-dependency", periodic: true, reducedDependency: true)
+    }
+
+    private func compareSpeechCorpus(_ fixture: String, periodic: Bool, fec: Bool = false, varied: Bool = false, reducedDependency: Bool = false) throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture, withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
@@ -38,6 +41,7 @@ final class EncoderTests: XCTestCase {
                     var seed: UInt32 = 42
                     var position = 0
                     for frame in 0..<24 {
+                        if reducedDependency { encoder.predictionDisabled = (8..<16).contains(frame) }
                         let samples = varied ? [320,640,960,1280,1600,1920][frame/4] : 320
                         var pcm = [Int16]()
                         for i in 0..<channels*samples {
