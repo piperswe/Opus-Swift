@@ -75,6 +75,8 @@ enum SILKNoiseGains {
         let lfMA: Int
         let lambda: Float
         let states: Int
+        var harmonic: [Float] = []
+        var voicedAR: [Int] = [], voicedMA: [Int] = []
     }
 
     private static func expand(_ coefficients: inout [Float], chirp: Float) {
@@ -111,7 +113,8 @@ enum SILKNoiseGains {
     }
 
     static func analyze(_ samples: [Float], rate: Int, complexity: Int, bitrate: Int, cbr: Bool,
-                        activity: Int, bandQuality: [Int], predictionGain: Float, previousTilt: Float) -> Result {
+                        activity: Int, bandQuality: [Int], predictionGain: Float, previousTilt: Float,
+                        pitch: SILKPitchSearch.Result? = nil, previousHarmonic: Float = 0) -> Result {
         let blocks = (samples.count-25*rate)/(5*rate)
         let snr = Float(targetSNR(rate: rate, bitrate: bitrate, blocks: blocks))/128
         let codingQuality = Float(1/(1+exp(Double(-0.25*(snr-20)))))
@@ -121,7 +124,8 @@ enum SILKNoiseGains {
             let inactivity = 1-Float(activity)/256
             adjusted -= 2*codingQuality*(0.5+0.5*inputQuality)*inactivity*inactivity
         }
-        adjusted += (-0.4*snr+6)*(1-inputQuality)
+        if let pitch { adjusted += 2*pitch.correlation }
+        else { adjusted += (-0.4*snr+6)*(1-inputQuality) }
         let multiplier = Float(pow(2.0, Double(-0.16*adjusted)))
         let floor = Float(pow(2.0, Double(Float(0.16)*2)))
         let order = [12,14,12,14,16,16,20,20,24,24,24][complexity]
@@ -156,16 +160,29 @@ enum SILKNoiseGains {
         var lowShape = 4*(1+0.5*(Float(bandQuality[0])/32768-1))
         lowShape *= Float(activity)/256
         let ar = 1-b-b*lowShape*0.6, ma = -1+b
+        let tiltTarget: Float = pitch == nil ? -0.25 : -0.25-0.75*0.35*Float(activity)/256
+        let harmonicTarget: Float = pitch.map { (0.3+0.2*(1-(1-codingQuality)*inputQuality))*$0.correlation.squareRoot() } ?? 0
         var smoothed = previousTilt, tilt = [Float]()
+        var harmonic = previousHarmonic, harmonicGains = [Float]()
         for _ in 0..<blocks {
-            smoothed += 0.4*(-0.25-smoothed)
+            harmonic += 0.4*(harmonicTarget-harmonic)
+            harmonicGains.append(harmonic)
+            smoothed += 0.4*(tiltTarget-smoothed)
             tilt.append(smoothed)
         }
         let states = [1,1,2,2,2,2,3,3,4,4,4][complexity]
         let lambda = 1.2-0.05*Float(states)-0.2*Float(activity)/256-0.1*inputQuality-0.2*codingQuality
-        let shaping = Shaping(arQ13: filters, warpQ16: complexity >= 4 ? rate*983 : 0, tilt: tilt,
+        var shaping = Shaping(arQ13: filters, warpQ16: complexity >= 4 ? rate*983 : 0, tilt: tilt,
                               lfAR: Int((ar*16384).rounded(.toNearestOrEven)), lfMA: Int((ma*16384).rounded(.toNearestOrEven)),
                               lambda: lambda, states: states)
+        shaping.harmonic = harmonicGains
+        if let pitch {
+            for lag in pitch.lags {
+                let b = 0.2/Float(rate)+3/Float(lag)
+                shaping.voicedAR.append(Int(((1-b-b*lowShape)*16384).rounded(.toNearestOrEven)))
+                shaping.voicedMA.append(Int(((-1+b)*16384).rounded(.toNearestOrEven)))
+            }
+        }
         return Result(gains: gains, codingQuality: codingQuality, snr: snr, shaping: shaping)
     }
 }
@@ -215,14 +232,16 @@ extension SILKNoiseGains {
         return result
     }
 
-    static func residualGains(_ analysis: [Float], coefficients: [[Float]], subframe: Int, noise: Result) -> [Int] {
+    static func residualGains(_ analysis: [Float], coefficients: [[Float]], subframe: Int, noise: Result, predictionGainDB: Float? = nil) -> [Int] {
         let order = coefficients[0].count, stride = order+subframe
         let inverseLimit = Float(pow(2.0, Double(0.33*(21-noise.snr)))/Double(subframe))
+        let reduction = predictionGainDB.map { 1 - 0.5*Float(1/(1+exp(Double(-0.25*($0-12))))) } ?? 1
         return noise.gains.enumerated().map { k, gain in
             let lpc = coefficients[k/2]
             let power = SILKLinearPrediction.residualEnergy(analysis, start: k*stride+order, count: subframe, coefficients: lpc)
             let energy = Float(Double(gain*gain)*power)
-            let limited = min(32767, (gain*gain+energy*inverseLimit).squareRoot())
+            let reduced = gain*reduction
+            let limited = min(32767, (reduced*reduced+energy*inverseLimit).squareRoot())
             return Int(limited*65536)
         }
     }

@@ -449,10 +449,10 @@ public struct OpusEncoder: Sendable {
                 let wantsFEC = inBandFEC && expectedLossPercent > 0
                 let coded: (UInt8,RangeEncoder)
                 do {
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: wantsFEC)
+                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: wantsFEC,loss: expectedLossPercent)
                 } catch OpusError.bufferTooSmall where wantsFEC {
                     speech = original
-                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: false)
+                    coded = try speech.encode(speechPCM,sampleRate: sampleRate,channels: codedChannels,internalRate: speechRate,complexity: complexity,capacity: space-1,maxBits: maxBits,bitrate: speechBits,cbr: !variableBitrate && !hybrid,toMono: downmixPending,fec: false,loss: expectedLossPercent)
                 }
                 let header = hybrid ? UInt8(96+(bandwidth == 3 ? 16 : 0)+(lm == 3 ? 8 : 0)+(codedChannels-1)*4) : coded.0
                 self.bandwidth = PacketHeader(toc: header).bandwidth
@@ -768,7 +768,7 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords)+4
+        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+4
         #if DRED
         return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+2+384+321+1+RedundancyEncoder.storageWords
         #else
@@ -813,6 +813,9 @@ extension OpusEncoder {
             data += repeatElement(0, count: 16-frequencies.count)
         }
         data += speech.smoothedTilt.map(\.bitPattern)
+        for pitch in speech.pitchHistory {
+            data += [UInt32(pitch.lag),UInt32(pitch.logGain),pitch.correlation.bitPattern,pitch.harmonic.bitPattern]
+        }
         data += speech.frameSeeds.map(UInt32.init)
         data.append(UInt32(speech.excessBits))
         data.append(UInt32(speech.previousMidOffset << 1) | (speech.previousMidOnly ? 1 : 0))
@@ -905,6 +908,11 @@ extension OpusEncoder {
             cursor += 17
         }
         speech.smoothedTilt = floats(2)
+        for i in speech.pitchHistory.indices {
+            speech.pitchHistory[i] = .init(lag: Int(words[cursor]), logGain: Int(words[cursor+1]),
+                                           correlation: Float(bitPattern: words[cursor+2]), harmonic: Float(bitPattern: words[cursor+3]))
+            cursor += 4
+        }
         speech.frameSeeds = [Int(words[cursor]),Int(words[cursor+1])]
         speech.excessBits = Int(words[cursor+2])
         speech.previousMidOnly = words[cursor+3]&1 != 0

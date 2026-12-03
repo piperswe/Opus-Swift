@@ -6,6 +6,11 @@ struct SILKFrameEncoder: Sendable {
     var quantizers = [SILKNoiseQuantizer(), SILKNoiseQuantizer()]
     var analysisBuffers = [SILKAnalysisBuffer(), SILKAnalysisBuffer()]
     var smoothedTilt: [Float] = [0,0]
+    struct PitchHistory {
+        var lag = 100, logGain = 0
+        var correlation: Float = 0, harmonic: Float = 0
+    }
+    var pitchHistory = [PitchHistory(),PitchHistory()]
     var frameSeeds = [0,0]
     var frequencies = [[Int](),[Int]()]
     var previousMidOnly = false
@@ -22,6 +27,7 @@ struct SILKFrameEncoder: Sendable {
     var inputChannels = 0
 
     private struct Prediction {
+        let voice: SILKNoiseQuantizer.Voice?
         let spectrum: SILKSpectralQuantizer.Result
         let coefficients: [[Float]]
         let interpolation: Int
@@ -30,18 +36,24 @@ struct SILKFrameEncoder: Sendable {
     }
 
     private static func prediction(_ input: [Float], previous: [Float], rate: Int,
-                                   complexity: Int, activity: Int, firstFrame: Bool, previousSpectrum: [Int] = [], noise: SILKNoiseGains.Result? = nil) -> Prediction {
+                                   complexity: Int, activity: Int, firstFrame: Bool, previousSpectrum: [Int] = [], noise: SILKNoiseGains.Result? = nil,
+                                   voice: SILKNoiseQuantizer.Voice? = nil, window: [Float] = []) -> Prediction {
         let order = rate == 16 ? 16 : 10, subframeLength = rate*5
         let blocks = input.count/subframeLength
-        let signal = previous.suffix(order)+input
-        let start = signal.startIndex
         var analysis = [Float]()
-        for k in 0..<blocks {
-            let offset = start+k*subframeLength
-            let inverseGain = 1/(noise?.gains[k] ?? 1)
-            analysis += signal[offset..<(offset+order+subframeLength)].map { $0*inverseGain }
+        if let voice, let noise {
+            analysis = SILKLongTermPrediction.filtered(window, rate: rate, order: order, lags: voice.pitch.lags,
+                                                       gains: noise.gains, coefficients: voice.ltp.coefficients)
+        } else {
+            let signal = previous.suffix(order)+input
+            for k in 0..<blocks {
+                let offset = signal.startIndex+k*subframeLength
+                let inverseGain = 1/(noise?.gains[k] ?? 1)
+                analysis += signal[offset..<(offset+order+subframeLength)].map { $0*inverseGain }
+            }
         }
-        let minimumGain: Float = firstFrame ? 0.01 : 0.0001/(0.25+0.75*(noise?.codingQuality ?? 1))
+        let gainLimit = voice.map { Float(pow(2.0,Double($0.ltp.gainDB/3)))/10000 } ?? 0.0001
+        let minimumGain: Float = firstFrame ? 0.01 : gainLimit/(0.25+0.75*(noise?.codingQuality ?? 1))
         let previousSpectrum = complexity >= 4 && !firstFrame ? previousSpectrum : []
         let (frequencies, factor) = SILKLinearPrediction.analyzeSpectrum(analysis, order: order, blocks: blocks,
                                                                         minimumGain: minimumGain, previous: previousSpectrum)
@@ -49,15 +61,15 @@ struct SILKFrameEncoder: Sendable {
         if blocks == 2 { mu += mu >> 1 }
         let survivors = [2,3,2,4,6,6,8,8,16,16,16][complexity]
         let spectrum = SILKSpectralQuantizer.quantize(frequencies, mu: mu, survivors: survivors,
-                                                      signalType: activity >= 13 ? 1 : 0, previous: previousSpectrum, factor: factor)
+                                                      signalType: voice != nil ? 2 : (activity >= 13 ? 1 : 0), previous: previousSpectrum, factor: factor)
         let second = SILKLinearPrediction.coefficients(spectrum.frequencies).map { Float($0)/4096 }
         let mixed = factor == 4 ? [] : SILKLinearPrediction.interpolate(from: previousSpectrum, to: spectrum.frequencies, factor: factor)
         let first = factor == 4 ? second : SILKLinearPrediction.coefficients(mixed).map { Float($0)/4096 }
         let coefficients = [first,second]
-        let gains = noise.map { SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframeLength, noise: $0) } ?? []
+        let gains = noise.map { SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframeLength, noise: $0, predictionGainDB: voice?.ltp.gainDB) } ?? []
         let shaping = noise?.shaping ?? SILKNoiseGains.Shaping(arQ13: Array(repeating: [0,0], count: blocks), warpQ16: 0,
                                                               tilt: .init(repeating: 0, count: blocks), lfAR: 0, lfMA: 0, lambda: 1, states: 1)
-        return Prediction(spectrum: spectrum, coefficients: coefficients, interpolation: factor, gainsQ16: gains, shaping: shaping)
+        return Prediction(voice: voice, spectrum: spectrum, coefficients: coefficients, interpolation: factor, gainsQ16: gains, shaping: shaping)
     }
 
     private struct Attempt {
@@ -71,14 +83,14 @@ struct SILKFrameEncoder: Sendable {
     private static func write(_ candidate: Prediction, gains: SILKNoiseGains.Quantized, active: Bool, rate: Int,
                               offset: Int, seed: Int, pulses: [Int], coder: inout RangeEncoder) {
         let index = candidate.spectrum.first, order = candidate.coefficients[0].count, subframes = gains.symbols.count
-        let type = active ? 1 : 0
-        coder.silkSymbol(offset,active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
+        let type = candidate.voice != nil ? 2 : (active ? 1 : 0)
+        coder.silkSymbol(offset+(type == 2 ? 2 : 0),active ? T.type_offset_VAD_iCDF : T.type_offset_no_VAD_iCDF)
         let gain = gains.symbols[0]
         coder.silkSymbol(gain/8,T.gain_iCDF,offset: 8*type)
         coder.silkSymbol(gain%8,T.uniform8_iCDF)
         for delta in gains.symbols.dropFirst() { coder.silkSymbol(delta,T.delta_gain_iCDF) }
         let wide = rate == 16
-        coder.silkSymbol(index,wide ? T.NLSF_CB1_iCDF_WB : T.NLSF_CB1_iCDF_NB_MB)
+        coder.silkSymbol(index,wide ? T.NLSF_CB1_iCDF_WB : T.NLSF_CB1_iCDF_NB_MB, offset: (type >> 1)*32)
         let selection = wide ? T.NLSF_CB2_SELECT_WB : T.NLSF_CB2_SELECT_NB_MB
         let tables = wide ? T.NLSF_CB2_iCDF_WB : T.NLSF_CB2_iCDF_NB_MB
         for i in 0..<order {
@@ -88,6 +100,18 @@ struct SILKFrameEncoder: Sendable {
             if abs(symbol) >= 4 { coder.silkSymbol(abs(symbol)-4, T.NLSF_EXT_iCDF) }
         }
         if subframes == 4 { coder.silkSymbol(candidate.interpolation,T.NLSF_interpolation_factor_iCDF) }
+        if let voice = candidate.voice {
+            let divisor = rate/2, lag = voice.pitch.lagIndex
+            coder.silkSymbol(lag/divisor,T.pitch_lag_iCDF)
+            coder.silkSymbol(lag%divisor,rate == 16 ? T.uniform8_iCDF : (rate == 12 ? T.uniform6_iCDF : T.uniform4_iCDF))
+            let contour = rate == 8 ? (subframes == 4 ? T.pitch_contour_NB_iCDF : T.pitch_contour_10_ms_NB_iCDF)
+                                     : (subframes == 4 ? T.pitch_contour_iCDF : T.pitch_contour_10_ms_iCDF)
+            coder.silkSymbol(voice.pitch.contour,contour)
+            coder.silkSymbol(voice.ltp.periodicity,T.LTP_per_index_iCDF)
+            let book = [T.LTP_gain_iCDF_0,T.LTP_gain_iCDF_1,T.LTP_gain_iCDF_2][voice.ltp.periodicity]
+            for index in voice.ltp.indices { coder.silkSymbol(index,book) }
+            coder.silkSymbol(voice.scaleIndex,T.LTPscale_iCDF)
+        }
         coder.silkSymbol(seed,T.uniform4_iCDF)
         coder.silkPulses(pulses,type: type,offset: offset)
     }
@@ -96,7 +120,7 @@ struct SILKFrameEncoder: Sendable {
                            candidate: Prediction, initialSeed: Int, offset: Int, penalty: Float = 0, coder: RangeEncoder) -> Attempt {
         var state = quantizers[channel], output = coder
         let result = state.quantize(input, gains: gains.steps, coefficients: candidate.coefficients, shaping: candidate.shaping,
-                                    initialSeed: initialSeed, offset: offset, extraLambda: penalty)
+                                    initialSeed: initialSeed, offset: offset, extraLambda: penalty, voice: candidate.voice, interpolated: candidate.interpolation != 4)
         Self.write(candidate, gains: gains, active: active, rate: rate, offset: offset, seed: result.seed, pulses: result.pulses, coder: &output)
         return Attempt(coder: output, state: state, gains: gains, seed: result.seed, offset: offset, pulses: result.pulses)
     }
@@ -108,7 +132,8 @@ struct SILKFrameEncoder: Sendable {
         var lower: (trial: Attempt, mult: Int)?, upper: (trial: Attempt, mult: Int)?
         var multiplier = 256, offset = initialOffset
         let baseLambda = candidate.shaping.lambda
-        var lambda = baseLambda+0.8*Float(offset == 0 ? 100 : 240)/1024
+        let offsets = candidate.voice == nil ? [100,240] : [32,100]
+        var lambda = baseLambda+0.8*Float(offsets[offset])/1024
         var bestSum = [Int](repeating: Int.max, count: blocks), bestMult = [Int](repeating: 256, count: blocks)
         var locked = [Bool](repeating: false, count: blocks)
         for iteration in 0...6 {
@@ -116,7 +141,7 @@ struct SILKFrameEncoder: Sendable {
             if let lower, lower.trial.gains.symbols == q.symbols { trial = lower.trial }
             else if let upper, upper.trial.gains.symbols == q.symbols { trial = upper.trial }
             else {
-                let current = baseLambda+0.8*Float(offset == 0 ? 100 : 240)/1024
+                let current = baseLambda+0.8*Float(offsets[offset])/1024
                 trial = component(input, channel: channel, rate: rate, gains: q, active: active, candidate: candidate,
                                   initialSeed: frameSeeds[channel], offset: offset, penalty: lambda-current, coder: coder)
             }
@@ -163,7 +188,7 @@ struct SILKFrameEncoder: Sendable {
         throw OpusError.internalError
     }
 
-    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool) throws -> (UInt8,RangeEncoder) {
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, maxBits: Int, bitrate: Int, cbr: Bool, toMono: Bool, fec: Bool, loss: Int) throws -> (UInt8,RangeEncoder) {
         let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
         let duration = pcm.count/channels*1000/sampleRate
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
@@ -176,6 +201,7 @@ struct SILKFrameEncoder: Sendable {
             quantizers = [SILKNoiseQuantizer(),SILKNoiseQuantizer()]
             gainIndex = [10,10]
             smoothedTilt = [0,0]
+            pitchHistory = [PitchHistory(),PitchHistory()]
             frequencies = [[],[]]
             previousMid.removeAll()
             self.internalRate = rate
@@ -187,6 +213,7 @@ struct SILKFrameEncoder: Sendable {
             quantizers[1] = SILKNoiseQuantizer()
             gainIndex[1] = 10
             smoothedTilt[1] = 0
+            pitchHistory[1] = PitchHistory()
             frequencies[1] = []
             frameSeeds[1] = 0
             let mid = stereo.midMemory
@@ -219,6 +246,7 @@ struct SILKFrameEncoder: Sendable {
             quantizers[1] = SILKNoiseQuantizer()
             gainIndex[1] = 10
             smoothedTilt[1] = 0
+            pitchHistory[1] = PitchHistory()
             frequencies[1] = []
         }
         let frames = (0..<coded).map { analysisBuffers[$0].frame(samples[$0], rate: rate) }
@@ -257,14 +285,41 @@ struct SILKFrameEncoder: Sendable {
         for ch in 0..<coded {
             let target = frames[ch].signal
             let pitch = SILKPitchAnalysis.filter(Array(frames[ch].window.dropLast(3*rate)), rate: rate, complexity: complexity)
+            let reset = firstFrame || (ch == 1 && previousMidOnly)
+            let blocks = target.count/(5*rate)
+            var voice: SILKNoiseQuantizer.Voice?
+            let tilt = activityResults[ch].tilt
+            if active[ch] && !reset {
+                let order = min(rate == 16 ? 16 : 10,[6,8,6,8,10,10,12,12,16,16,16][complexity])
+                var threshold = 0.6-Float(order)*0.004-0.1*Float(activityLevels[ch])/256
+                if pitchHistory[ch].correlation > 0 { threshold -= 0.15 }
+                threshold -= 0.1*Float(tilt)/32768
+                let firstQ16 = [52429,49807,52429,49807,48497,48497,47186,47186,45875,45875,45875][complexity]
+                let level = [0,1,0,1,1,1,1,1,2,2,2][complexity]
+                let search = SILKPitchSearch.search(pitch.residual, rate: rate, blocks: blocks, complexity: level,
+                                                    previousLag: pitchHistory[ch].lag, previousCorrelation: pitchHistory[ch].correlation,
+                                                    firstThreshold: Float(firstQ16)/65536, finalThreshold: threshold)
+                if search.correlation > 0 {
+                    let ltp = SILKLongTermPrediction.analyze(pitch.residual, rate: rate, lags: search.lags, previousLogGain: pitchHistory[ch].logGain)
+                    let snr = SILKNoiseGains.targetSNR(rate: rate, bitrate: rates[ch], blocks: blocks)
+                    let effectiveLoss = hasFEC ? 2+loss*loss/100 : loss
+                    let strength = Int(ltp.gainDB)*effectiveLoss
+                    let scale = (strength > SILKLinearPrediction.linearGain(2900-snr) ? 1 : 0)
+                              + (strength > SILKLinearPrediction.linearGain(3900-snr) ? 1 : 0)
+                    voice = .init(pitch: search, ltp: ltp, scaleIndex: scale)
+                }
+            }
             let noise = SILKNoiseGains.analyze(frames[ch].window, rate: rate, complexity: complexity,
                                                bitrate: rates[ch], cbr: cbr, activity: activityLevels[ch],
-                                               bandQuality: activityResults[ch].quality, predictionGain: pitch.gain, previousTilt: smoothedTilt[ch])
+                                               bandQuality: activityResults[ch].quality, predictionGain: pitch.gain, previousTilt: smoothedTilt[ch],
+                                               pitch: voice?.pitch, previousHarmonic: pitchHistory[ch].harmonic)
             smoothedTilt[ch] = noise.shaping.tilt.last!
+            pitchHistory[ch] = PitchHistory(lag: voice?.pitch.lags.last ?? 0, logGain: voice?.ltp.sumLogGain ?? 0,
+                                            correlation: voice?.pitch.correlation ?? 0, harmonic: noise.shaping.harmonic.last!)
             let coefficients = Self.prediction(target, previous: frames[ch].history, rate: rate, complexity: complexity,
-                                               activity: activityLevels[ch], firstFrame: firstFrame || (ch == 1 && previousMidOnly),
-                                               previousSpectrum: frequencies[ch], noise: noise)
-            let offset = SILKPitchAnalysis.unvoicedOffset(pitch.residual, rate: rate)
+                                               activity: activityLevels[ch], firstFrame: reset, previousSpectrum: frequencies[ch], noise: noise,
+                                               voice: voice, window: frames[ch].window)
+            let offset = voice.map { $0.ltp.gainDB+Float(tilt)/32768 > 1 ? 0 : 1 } ?? SILKPitchAnalysis.unvoicedOffset(pitch.residual, rate: rate)
             let midWithSide = ch == 0 && coded == 2 && rates[1] > 0
             let limit = midWithSide ? maxBits-maxBits/2 : maxBits
             let best = try fit(target, candidate: coefficients, channel: ch, rate: rate, active: active[ch],

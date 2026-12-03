@@ -5,7 +5,12 @@ import XCTest
 final class EncoderTests: XCTestCase {
     #if !FixedPoint
     func testWidebandSpeechAgainstScalarReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "unvoiced", withExtension: "bit", subdirectory: "Fixtures"))
+        try compareSpeechCorpus(periodic: false)
+        try compareSpeechCorpus(periodic: true)
+    }
+
+    private func compareSpeechCorpus(periodic: Bool) throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: periodic ? "voiced" : "unvoiced", withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
         for channels in 1...2 {
@@ -17,9 +22,13 @@ final class EncoderTests: XCTestCase {
                     try encoder.setComplexity(complexity)
                     var seed: UInt32 = 42
                     for frame in 0..<24 {
-                        let pcm = (0..<channels*320).map { _ -> Int16 in
+                        var pcm = [Int16]()
+                        for i in 0..<channels*320 {
                             seed = seed &* 1664525 &+ 1013904223
-                            return Int16(truncatingIfNeeded: seed >> 16)/2
+                            let noise = Int(Int16(truncatingIfNeeded: seed >> 16))
+                            let time = frame*320+i/channels
+                            let saw = 160*(time%109-54)
+                            pcm.append(Int16(periodic ? saw+noise/12 : noise/2))
                         }
                         let size = data[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
                         let range = data[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
@@ -36,24 +45,28 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor,data.count)
     }
 
-    func testFirstForcedSpeechPacketAgainstReference() throws {
+    func testForcedSpeechPacketsAgainstReference() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "forced-modes", withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
-        let size = data[0..<4].reduce(0) { ($0 << 8) | Int($1) }
-        let range = data[4..<8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        var cursor = 0
         var encoder = try OpusEncoder(sampleRate: 48000, channels: 2, bitrate: 20000, application: .audio)
         encoder.variableBitrate = true; encoder.constrainedVariableBitrate = true
         encoder.forcedMode = .silk; encoder.requestedBandwidth = .wide
         var seed: UInt32 = 42
-        var pcm = [Int16]()
-        for i in 0..<1920 {
-            seed = seed &* 1664525 &+ 1013904223
-            let periodic = ((i/2)%229-114)*96
-            let noise = Int(seed >> 21)-1024
-            pcm.append(Int16(periodic+noise))
+        for frame in 0..<12 {
+            var pcm = [Int16]()
+            for i in 0..<1920 {
+                seed = seed &* 1664525 &+ 1013904223
+                let saw = ((frame*960+i/2)%229-114)*96
+                let noise = Int(seed >> 21)-1024
+                pcm.append(Int16(saw+noise))
+            }
+            let size = data[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
+            let range = data[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            XCTAssertEqual(try encoder.encode(pcm, maximumBytes: 1500),Array(data[cursor+8..<cursor+8+size]), "frame \(frame)")
+            XCTAssertEqual(encoder.finalRange,range)
+            cursor += 8+size
         }
-        XCTAssertEqual(try encoder.encode(pcm, maximumBytes: 1500),Array(data[8..<8+size]))
-        XCTAssertEqual(encoder.finalRange,range)
     }
 
     func testLowDelayCorpusAgainstReference() throws {
