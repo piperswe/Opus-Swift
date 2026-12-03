@@ -1,0 +1,55 @@
+Tests/Reference/bandwidth-transition.c
+  s_321ba37b581bb5::t_ca9341eb4869fe 1-24
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_a1a3b48f92614d 235,246,261
+  s_321ba37b581bb5::t_b95acca406ee16 228
+  s_321ba37b581bb5::t_3084bcd55813c1 16-36,39,54-66,148-149,153,157,162,164,179,185,188,218,224-227,229-234,236-244,247-260,262,306-308,310,312-330,335-337,339,341-344,363,373,380,384,390-393,413-414,418,433,435-439,441,446,449-452,454-455,461-468,470-471,473
+  s_321ba37b581bb5::t_22bfeb88e387a5 245
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_3084bcd55813c1 196-197
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_a1a3b48f92614d 287-304,464,535,990,992,1021,1051-1054,1057-1058,1121,1161-1166,1170-1173
+  s_321ba37b581bb5::t_c58ce1041e778c 285,317,320,453-461,487,489,531,626,790-791
+  s_321ba37b581bb5::t_012f2fbbcab94b 64,174,241,248,267-269,272,274,277-279,282-284,286,305-316,318-319,321-338,340,344,347-349,354,360-362,405-413,425,444-448,450-451,473,490-511,518-530,532-533,562-563,576,578-585,587-592,621,623-625,640,740,742-765,767,770-771,784-789,792,988
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_ca9341eb4869fe 22-24
+  s_321ba37b581bb5::t_7b502eb093d9ee 64-67
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_345632ff90d06d 32-34
+Tests/OpusTests/BandwidthTransitionTests.swift
+  s_321ba37b581bb5::t_ca9341eb4869fe 1-24
+Sources/Opus/SILK/EncodedFrame.swift
+  s_321ba37b581bb5::t_3084bcd55813c1 9-21,26-30,44-54,61
+README.md
+  s_321ba37b581bb5::t_345632ff90d06d 5
+Tests/OpusTests/Fixtures/bandwidth-transition.txt
+  s_321ba37b581bb5::t_ca9341eb4869fe 1-450
+Sources/Opus/Analysis/TonalityAnalysis.swift
+  s_321ba37b581bb5::t_92f7ec75e25aa6 61-63,82-86
+Sources/Opus/CELT/TransientAnalysis.swift
+  s_321ba37b581bb5::t_d22f46b1a5babe 15-31
+Sources/Opus/SILK/BandwidthTransition.swift
+  s_321ba37b581bb5::t_ecbc5637d78061 1-51
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_6b6dca57385d1b 16-21,33,35,37,40,44
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_096948aa0f99d6 53-59
+Tests/Reference/speech-corpus.c
+  s_321ba37b581bb5::t_a8b45dd356c641 14-15,34-35,37-39,42,45,47,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c959d2a0bf19e59f01aa4b63a54621c6505f7aeb",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
