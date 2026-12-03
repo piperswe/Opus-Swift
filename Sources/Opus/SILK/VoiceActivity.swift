@@ -31,7 +31,7 @@ struct SILKVoiceActivity {
         return (31-zeros)*128+fraction+((fraction*(128-fraction)*179) >> 16)
     }
 
-    private static func sigmoid(_ input: Int) -> Int {
+    static func sigmoid(_ input: Int) -> Int {
         let x = abs(input)
         guard x < 192 else { return input < 0 ? 0 : 32767 }
         let i = x >> 5, delta = [237,153,73,30,12,7][i]*(x&31)

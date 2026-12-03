@@ -91,27 +91,39 @@ struct SILKFrameEncoder: Sendable {
     }
 
     private static func prediction(_ input: [Float], previous: [Float], rate: Int,
-                                   complexity: Int, activity: Int, firstFrame: Bool, previousSpectrum: [Int] = [], noise: SILKNoiseGains.Result? = nil,
+                                   complexity: Int, activity: Int, firstFrame: Bool, previousSpectrum: [Int], noise: SILKNoiseGains.Result,
                                    voice: SILKNoiseQuantizer.Voice? = nil, window: [Float] = []) -> Prediction {
         let order = rate == 16 ? 16 : 10, subframeLength = rate*5
         let blocks = input.count/subframeLength
+        let previousSpectrum = complexity >= 4 && !firstFrame ? previousSpectrum : []
+        #if FixedPoint
+        let gainsQ16 = noise.gains.map { max(1, Int(Int32(clamping: Int($0*65536)))) }
+        let analysis = SILKLinearPrediction.predictionInput(window.map(Int.init), rate: rate, order: order, gainsQ16: gainsQ16, voice: voice)
+        let ltpGainQ7 = Int((voice?.ltp.gainDB ?? 0)*128)
+        let limit = SILKLinearPrediction.linearGain(2048+((ltpGainQ7*21845) >> 16))
+        let quality = Int(noise.codingQuality*16384)
+        let denominator = (10000*(65536+3*quality)) >> 16
+        let minimumGain = firstFrame ? 10737418 : SILKLinearPrediction.divide(limit, by: denominator, q: 14)
+        let (frequencies, factor) = SILKLinearPrediction.fixedSpectrum(analysis.samples, order: order, blocks: blocks,
+                                                                        minimumGainQ30: minimumGain, previous: previousSpectrum)
+        #else
         var analysis = [Float]()
-        if let voice, let noise {
+        if let voice {
             analysis = SILKLongTermPrediction.filtered(window, rate: rate, order: order, lags: voice.pitch.lags,
                                                        gains: noise.gains, coefficients: voice.ltp.coefficients)
         } else {
             let signal = previous.suffix(order)+input
             for k in 0..<blocks {
                 let offset = signal.startIndex+k*subframeLength
-                let inverseGain = 1/(noise?.gains[k] ?? 1)
+                let inverseGain = 1/noise.gains[k]
                 analysis += signal[offset..<(offset+order+subframeLength)].map { $0*inverseGain }
             }
         }
         let gainLimit = voice.map { Float(pow(2.0,Double($0.ltp.gainDB/3)))/10000 } ?? 0.0001
-        let minimumGain: Float = firstFrame ? 0.01 : gainLimit/(0.25+0.75*(noise?.codingQuality ?? 1))
-        let previousSpectrum = complexity >= 4 && !firstFrame ? previousSpectrum : []
+        let minimumGain: Float = firstFrame ? 0.01 : gainLimit/(0.25+0.75*noise.codingQuality)
         let (frequencies, factor) = SILKLinearPrediction.analyzeSpectrum(analysis, order: order, blocks: blocks,
                                                                         minimumGain: minimumGain, previous: previousSpectrum)
+        #endif
         var mu = 3146 + ((-268434*activity) >> 16)
         if blocks == 2 { mu += mu >> 1 }
         let survivors = [2,3,2,4,6,6,8,8,16,16,16][complexity]
@@ -121,9 +133,14 @@ struct SILKFrameEncoder: Sendable {
         let mixed = factor == 4 ? [] : SILKLinearPrediction.interpolate(from: previousSpectrum, to: spectrum.frequencies, factor: factor)
         let first = factor == 4 ? second : SILKLinearPrediction.coefficients(mixed).map { Float($0)/4096 }
         let coefficients = [first,second]
-        let gains = noise.map { SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframeLength, noise: $0, predictionGainDB: voice?.ltp.gainDB) } ?? []
-        let shaping = noise?.shaping ?? SILKNoiseGains.Shaping(arQ13: Array(repeating: [0,0], count: blocks), warpQ16: 0,
-                                                              tilt: .init(repeating: 0, count: blocks), lfAR: 0, lfMA: 0, lambda: 1, states: 1)
+        #if FixedPoint
+        let gains = SILKLinearPrediction.fixedGains(analysis.samples, localGains: analysis.localGains,
+                                                     coefficientsQ12: coefficients.map { $0.map { Int($0*4096) } }, gainsQ16: gainsQ16,
+                                                     subframe: subframeLength, snrQ7: Int(noise.snr*128), predictionGainQ7: voice == nil ? nil : ltpGainQ7)
+        #else
+        let gains = SILKNoiseGains.residualGains(analysis, coefficients: coefficients, subframe: subframeLength, noise: noise, predictionGainDB: voice?.ltp.gainDB)
+        #endif
+        let shaping = noise.shaping
         return Prediction(voice: voice, spectrum: spectrum, coefficients: coefficients, interpolation: factor, gainsQ16: gains, shaping: shaping)
     }
 

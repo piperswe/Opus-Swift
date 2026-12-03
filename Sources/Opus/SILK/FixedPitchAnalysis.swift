@@ -67,13 +67,7 @@ enum SILKFixedPitchAnalysis {
         let (reflection, energy) = schur(correlation)
         let gain = SILKLinearPrediction.divide(correlation[0], by: energy, q: 16)
         let lpc = coefficients(reflection)
-        var residual = [Int](repeating: 0, count: samples.count)
-        for i in order..<samples.count {
-            var error = samples[i] << 12
-            for k in 0..<order { error -= lpc[k]*samples[i-k-1] }
-            residual[i] = Int(Int16(clamping: (Int(Int32(truncatingIfNeeded: error))+2048) >> 12))
-        }
-        return (gain, residual)
+        return (gain, SILKLinearPrediction.fixedResidual(samples, coefficientsQ12: lpc))
     }
 
     static func unvoicedOffset(_ residual: [Int], rate: Int) -> Int {

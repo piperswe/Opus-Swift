@@ -119,6 +119,8 @@ The fixed-point SILK fixtures check 528 pitch-whitening frames and 720 pitch-sea
 
 `fixed-silk-ltp.c` compares the fixed long-term predictor codebook, five-tap vector indices, cumulative log gain, prediction gain, and loss-dependent state scaling across 768 frames.
 
+`fixed-silk-spectrum.c` compares 576 Burg analyses against the original fixed implementation, including every predictor coefficient, residual energy and exponent, spectral interpolation decision and adjusted subframe gain.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.
