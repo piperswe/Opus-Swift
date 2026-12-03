@@ -1,0 +1,36 @@
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_6c659ca56f7f63 67-110,114,131-132,144,150-152,155-169
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_6c659ca56f7f63 8,28,57-59,63,82-87,100,102,111,113,141,143,163,181,184-185,189
+  s_321ba37b581bb5::t_ef907e3cce6168 6,194,225
+Tests/OpusTests/PitchAnalysisTests.swift
+  s_321ba37b581bb5::t_6c659ca56f7f63 26,29-30
+  s_321ba37b581bb5::t_b288aa3fe08fef 14-15,53-61,65-72,75-76
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_6c659ca56f7f63 788,863-866,877
+  s_321ba37b581bb5::t_2a9a84808a0b46 745,747,749,778
+Sources/Opus/SILK/NoiseQuantizer.swift
+  s_321ba37b581bb5::t_be30d655c70ab5 1-168
+Tests/OpusTests/Fixtures/pitch-filter.txt
+  s_321ba37b581bb5::t_8fa4455d1c21fe 1-6
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_b1df49d59a3856 92
+Tests/Reference/pitch-filter.c
+  s_321ba37b581bb5::t_3a124c932698b2 14,18-21,71-73,80-92,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4697121bdbce7beebbe60d42fdc93c0346429065",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
