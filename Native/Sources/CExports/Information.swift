@@ -11,6 +11,10 @@ public func errorMessage(_ code: Int32) -> UnsafePointer<CChar> {
 
 @_cdecl("opus_get_version_string")
 public func versionString() -> UnsafePointer<CChar> {
+    #if FixedPoint
+    let version: StaticString = "libopus 1.5.2-fixed"
+    #else
     let version: StaticString = "libopus 1.5.2"
+    #endif
     return UnsafeRawPointer(version.utf8Start).assumingMemoryBound(to: CChar.self)
 }

@@ -79,4 +79,26 @@ with tempfile.TemporaryDirectory() as directory:
             if result[0]: raise SystemExit(result[1].decode())
         result = run(reference / "opus_compare", "-s", expected, actual)
         if result[0]: raise SystemExit(result[1].decode())
-print("Reference and Swift demo loss simulation passed the PCM comparison")
+        a = run(reference / "opus_demo", "-d", "48000", "2", *extra, corpus, expected)
+        b = run(swift / "opus_demo", "-d", "48000", "2", *extra, corpus, actual)
+        if a != b:
+            raise SystemExit(f"Loss statistics differ for {extra}: {a} vs {b}")
+print("Reference and Swift demo loss simulation passed the PCM and transcript comparisons")
+
+with tempfile.TemporaryDirectory() as directory:
+    work = pathlib.Path(directory)
+    pcm = work / "in.pcm"
+    samples = [((i*117 + i//2*17) % 32000)-16000 for i in range(25*960*2)]
+    pcm.write_bytes(struct.pack(f"<{len(samples)}h", *samples))
+    for app, options in [
+        ("audio", []), ("voip", ["-framesize", "60", "-inbandfec", "-loss", "15"]),
+        ("restricted-lowdelay", ["-cbr", "-bandwidth", "FB"]),
+        ("audio", ["-delayed-decision"]), ("voip", ["-random_framesize"]),
+    ]:
+        for mode in [[], ["-e"]]:
+            flags = [*mode, app, "48000", "2", "32000", *options, pcm]
+            a = run(reference / "opus_demo", *flags, work / "reference.out")
+            b = run(swift / "opus_demo", *flags, work / "swift.out")
+            if a != b or a[0]:
+                raise SystemExit(f"Demo transcript differs for {flags}: {a} vs {b}")
+print("Ten encoder and loopback bitrate transcripts match")

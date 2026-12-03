@@ -37,6 +37,8 @@ The DRED demo comparison uses the same stereo PCM, 20% expected loss and 200 ms 
 
 `encoder-input-filter.c` fingerprints every output sample and all four filter state words after each frame for the scalar floating-point and fixed-point builds. Each configuration covers 160 frames across five sample rates, mono and stereo, DC rejection and changing VoIP cutoffs. The Swift test restores the filter state before every frame.
 
+`compare-tools.py` compares the encoder, loopback and decoder diagnostics against the release. Its bitrate tests cover inactive frames, loss, FEC, delayed decisions, random frame sizes, and the last incomplete PCM frame.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.

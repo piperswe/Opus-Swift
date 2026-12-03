@@ -26,6 +26,7 @@ private struct Transmission {
     private var random = DemoRandom(seed: 1)
     private var index = 0, missing = 0
     private(set) var checkRange = false
+    private(set) var failedSamples = 0
 
     mutating func nextRandom() -> Int { random.next() }
 
@@ -48,11 +49,16 @@ private struct Transmission {
             lost = lossPercent > 0 && random.next()%100 < lossPercent
             #endif
         }
+        failedSamples = 0
         index += 1
         checkRange = !lost && !packet.isEmpty && missing == 0
         if lost || packet.isEmpty { missing += 1; return [] }
         let duration = decoder.lastPacketDuration
         var pcm = [Int16]()
+        if duration == 0 && missing > 0 {
+            for _ in 0..<missing { report("error decoding frame: invalid argument") }
+            failedSamples = missing
+        }
         if missing > 0 && duration > 0 {
             let fec = try OpusPacket(packet).hasInBandFEC
             #if DRED
@@ -86,8 +92,9 @@ private func decode(_ args: [String]) throws {
     }
     var decoder = try OpusDecoder(sampleRate: rate, channels: channels)
     var transmission = Transmission(), options = args[3..<args.count-2]
+    var fec = false
     while let key = options.popFirst() {
-        if key == "-inbandfec" { continue }
+        if key == "-inbandfec" { fec = true; continue }
         guard let value = options.popFirst() else { throw OpusError.badArgument }
         switch key {
         #if LossGen
@@ -108,6 +115,8 @@ private func decode(_ args: [String]) throws {
     let output = try FileHandle(forWritingTo: url)
     defer { try? output.close() }
     try output.truncate(atOffset: 0)
+    report("Decoding with \(rate) Hz output (\(channels) channels)")
+    var statistics = BitrateStatistics(sampleRate: rate,inBandFEC: fec)
     var offset = 0, packet = 0
     func word(at i: Int) -> UInt32 {
         input[i..<i+4].reduce(0) { $0 << 8 | UInt32($1) }
@@ -128,8 +137,10 @@ private func decode(_ args: [String]) throws {
         }
         let bytes = pcm.map { $0.littleEndian }.withUnsafeBytes { Data($0) }
         try output.write(contentsOf: bytes)
+        statistics.record(bytes: length,samples: pcm.count/channels-transmission.failedSamples)
         offset += length; packet += 1
     }
+    statistics.finish()
 }
 
 private func encode(_ arguments: [String]) throws {
@@ -206,6 +217,15 @@ private func encode(_ arguments: [String]) throws {
     let outputURL = URL(fileURLWithPath: args.last!)
     var output = Data(), cursor = 0
     let frames = input.count/(2*channels)
+    if !schedule.isEmpty {
+        report("File size is \(input.count) bytes")
+        report("Switching mode every \(frames/schedule.count) samples")
+    }
+    let names: [OpusBandwidth:String] = [.narrow:"narrowband",.medium:"mediumband",.wide:"wideband",
+                                         .superwide:"superwideband",.full:"fullband"]
+    let band = encoder.requestedBandwidth.flatMap { names[$0] } ?? "auto bandwidth"
+    report(String(format: "Encoding %d Hz input at %.3f kb/s in %@ with %d-sample frames.",rate,Double(bitrate)*0.001,band,size))
+    var statistics = BitrateStatistics(sampleRate: rate,inBandFEC: encoder.inBandFEC)
     var modeIndex = 0, modeFrames = 0, pendingSize: Int?
     var skip = encoder.lookahead*channels, written = 0
     repeat {
@@ -238,6 +258,7 @@ private func encode(_ arguments: [String]) throws {
             pcm[i] = Int16(bitPattern: UInt16(input[k]) | UInt16(input[k+1]) << 8)
         }
         let packet = try encoder.encode(pcm,maximumBytes: capacity)
+        var samplesProcessed = size
         if writePackets {
             for value in [UInt32(packet.count),encoder.finalRange] {
                 withUnsafeBytes(of: value.bigEndian) { output.append(contentsOf: $0) }
@@ -245,6 +266,7 @@ private func encode(_ arguments: [String]) throws {
             output.append(contentsOf: packet)
         } else {
             let decoded = try transmission.receive(packet, decoder: &decoder)
+            samplesProcessed = min(decoded.count/channels,frames-written/channels)-transmission.failedSamples
             let unused = min(skip,decoded.count)
             skip -= unused
             let keep = min(decoded.count-unused,frames*channels-written)
@@ -253,6 +275,11 @@ private func encode(_ arguments: [String]) throws {
             }
             written += keep
         }
+        var energy = 0.0
+        let consumed = min(size*channels,pcm.count)
+        for x in pcm.dropFirst(consumed) { energy += Double(x)*Double(x) }
+        for x in pcm.suffix(consumed) { energy += Double(x)*Double(x) }
+        statistics.record(bytes: packet.count,samples: samplesProcessed,active: energy > 1e5*Double(pcm.count))
         if sweep != 0 {
             currentRate += sweep
             if maximumRate != 0 && (currentRate > maximumRate || currentRate < bitrate) { sweep = -sweep }
@@ -268,10 +295,18 @@ private func encode(_ arguments: [String]) throws {
         if !writePackets && cursor > frames && transmission.trace == nil && transmission.lossPercent == 100 { break }
     } while writePackets ? cursor <= frames : written < frames*channels
     try output.write(to: outputURL)
+    statistics.finish(encoderFrameSize: delayed ? 96000 : size)
 }
 
 do {
     let args = Array(CommandLine.arguments.dropFirst())
+    if args.count >= 4 {
+        #if FixedPoint
+        report("libopus 1.5.2-fixed")
+        #else
+        report("libopus 1.5.2")
+        #endif
+    }
     if args.first == "-d" { try decode(args) } else { try encode(args) }
 }
 catch { FileHandle.standardError.write(Data("\(error)\n".utf8)); exit(1) }
