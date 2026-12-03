@@ -1,0 +1,42 @@
+Sources/Opus/CELT/TransientAnalysis.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 36
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 144,712,762,765,767,1185,1312
+Sources/Opus/CELT/Pitch.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 51,53
+Sources/Opus/CELT/Geometry.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 5,7,49,57,81,83
+Sources/Opus/CELT/FrameDecoder.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 51,53,69-70,75,129-131,133,286-290,297,301,305,309,311,319,342-347,360,363,369-370,378-381,387-388,394,406,408,413-419,421-423,432,437-441,444,448-455
+  s_321ba37b581bb5::t_a79f26de0dde8b 420
+Sources/Opus/CELT/Emphasis.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 45,62,64
+Sources/Opus/CELT/Prefilter.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 4,9,51,112
+Sources/Opus/CELT/FixedMath.swift
+  s_321ba37b581bb5::t_de22fa4833a7f5 128,133
+Sources/Opus/CELT/FixedPitch.swift
+  s_321ba37b581bb5::t_9c6b81c0d61c10 175-240
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_7534547f2c2f2a 116-117
+Tests/Reference/check-fixed-loss.py
+  s_321ba37b581bb5::t_f3c29aec300227 1-37
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_72332e0a61084e 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27b7cc499808c0bf0b32433969a97019742a61cd",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
