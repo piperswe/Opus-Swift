@@ -64,10 +64,54 @@ enum SILKNoiseGains {
         let gains: [Float]
         let codingQuality: Float
         let snr: Float
+        let shaping: Shaping
+    }
+
+    struct Shaping {
+        let arQ13: [[Int]]
+        let warpQ16: Int
+        let tilt: [Float]
+        let lfAR: Int
+        let lfMA: Int
+        let lambda: Float
+        let states: Int
+    }
+
+    private static func expand(_ coefficients: inout [Float], chirp: Float) {
+        var scale = chirp
+        for i in coefficients.indices {
+            coefficients[i] *= scale
+            scale *= chirp
+        }
+    }
+
+    private static func limit(_ coefficients: inout [Float], warp: Float) {
+        func convert(_ a: inout [Float]) -> Float {
+            guard warp != 0 else { return 1 }
+            for i in (1..<a.count).reversed() { a[i-1] -= warp*a[i] }
+            let gain = (1-warp*warp)/(1+warp*a[0])
+            for i in a.indices { a[i] *= gain }
+            return gain
+        }
+        var gain = convert(&coefficients)
+        for iteration in 0..<10 {
+            var peak = 0
+            for i in 1..<coefficients.count where abs(coefficients[i]) > abs(coefficients[peak]) { peak = i }
+            let magnitude = abs(coefficients[peak])
+            if magnitude <= 3.999 { break }
+            if warp != 0 {
+                for i in 1..<coefficients.count { coefficients[i-1] += warp*coefficients[i] }
+                let inverse = 1/gain
+                for i in coefficients.indices { coefficients[i] *= inverse }
+            }
+            let chirp = 0.99-(0.8+0.1*Float(iteration))*(magnitude-3.999)/(magnitude*Float(peak+1))
+            expand(&coefficients, chirp: chirp)
+            gain = convert(&coefficients)
+        }
     }
 
     static func analyze(_ samples: [Float], rate: Int, complexity: Int, bitrate: Int, cbr: Bool,
-                        activity: Int, bandQuality: [Int]) -> Result {
+                        activity: Int, bandQuality: [Int], predictionGain: Float, previousTilt: Float) -> Result {
         let blocks = (samples.count-25*rate)/(5*rate)
         let snr = Float(targetSNR(rate: rate, bitrate: bitrate, blocks: blocks))/128
         let codingQuality = Float(1/(1+exp(Double(-0.25*(snr-20)))))
@@ -84,7 +128,8 @@ enum SILKNoiseGains {
         let lookahead = (complexity == 0 || complexity == 2 ? 3 : 5)*rate
         let flat = 3*rate, length = 5*rate+2*lookahead, taper = (length-flat)/2
         let warp = complexity >= 4 ? Float(rate*983)/65536 + 0.01*codingQuality : 0
-        var gains = [Float]()
+        let strength = 0.001*predictionGain, bandwidth = 0.94/(1+strength*strength)
+        var gains = [Float](), filters = [[Int]]()
         for k in 0..<blocks {
             let start = (20+k*5)*rate-lookahead
             var window = Array(samples[start..<start+length])
@@ -96,15 +141,32 @@ enum SILKNoiseGains {
             correlation[0] += correlation[0]*3e-5+1
             let (reflection, energy) = SILKPitchAnalysis.reflectionCoefficients(correlation)
             var gain = energy.squareRoot()
+            var coefficients = SILKPitchAnalysis.predictionCoefficients(reflection)
             if warp != 0 {
-                let coefficients = SILKPitchAnalysis.predictionCoefficients(reflection)
                 var response = coefficients[order-1]
                 for i in (0..<order-1).reversed() { response = -warp*response+coefficients[i] }
                 gain *= 1/(1+warp*response)
             }
+            expand(&coefficients, chirp: bandwidth)
+            limit(&coefficients, warp: warp)
+            filters.append(coefficients.map { Int(($0*8192).rounded(.toNearestOrEven)) })
             gains.append(gain*multiplier+floor)
         }
-        return Result(gains: gains, codingQuality: codingQuality, snr: snr)
+        let b = 1.3/Float(rate)
+        var lowShape = 4*(1+0.5*(Float(bandQuality[0])/32768-1))
+        lowShape *= Float(activity)/256
+        let ar = 1-b-b*lowShape*0.6, ma = -1+b
+        var smoothed = previousTilt, tilt = [Float]()
+        for _ in 0..<blocks {
+            smoothed += 0.4*(-0.25-smoothed)
+            tilt.append(smoothed)
+        }
+        let states = [1,1,2,2,2,2,3,3,4,4,4][complexity]
+        let lambda = 1.2-0.05*Float(states)-0.2*Float(activity)/256-0.1*inputQuality-0.2*codingQuality
+        let shaping = Shaping(arQ13: filters, warpQ16: complexity >= 4 ? rate*983 : 0, tilt: tilt,
+                              lfAR: Int((ar*16384).rounded(.toNearestOrEven)), lfMA: Int((ma*16384).rounded(.toNearestOrEven)),
+                              lambda: lambda, states: states)
+        return Result(gains: gains, codingQuality: codingQuality, snr: snr, shaping: shaping)
     }
 }
 

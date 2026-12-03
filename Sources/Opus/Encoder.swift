@@ -742,11 +742,11 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17)+1
+        let analysisWords = 2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords)+1
         #if DRED
-        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
+        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+2+384+321+1+RedundancyEncoder.storageWords
         #else
-        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
+        return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+26+84+240+2+2+384+321
         #endif
     }
 
@@ -775,7 +775,7 @@ extension OpusEncoder {
         data += speech.stereo.words
         let indices = speech.previousIndices
         data += ([speech.previousActivity,indices.joint]+indices.coarse+indices.fine).map(UInt32.init)
-        data += speech.memory.flatMap { $0 }.map(\.bitPattern)
+        for quantizer in speech.quantizers { data += quantizer.archive }
         for buffer in speech.analysisBuffers {
             data += buffer.samples.map(\.bitPattern)
             data.append(UInt32(buffer.lastDuration))
@@ -785,6 +785,7 @@ extension OpusEncoder {
             data += frequencies.map(UInt32.init)
             data += repeatElement(0, count: 16-frequencies.count)
         }
+        data += speech.smoothedTilt.map(\.bitPattern)
         data += speech.frameSeeds.map(UInt32.init)
         data.append(UInt32(speech.previousMidOffset << 1) | (speech.previousMidOnly ? 1 : 0))
         data += speech.gainIndex.map(UInt32.init)
@@ -859,7 +860,10 @@ extension OpusEncoder {
         speech.previousIndices = SILKStereoAnalysis.Indices(joint: Int(words[cursor+1]), coarse: [Int(words[cursor+2]),Int(words[cursor+3])],
                                                           fine: [Int(words[cursor+4]),Int(words[cursor+5])])
         cursor += 6
-        speech.memory = [floats(16),floats(16)]
+        for ch in speech.quantizers.indices {
+            speech.quantizers[ch] = SILKNoiseQuantizer(restoring: words+cursor)
+            cursor += SILKNoiseQuantizer.storageWords
+        }
         for ch in speech.analysisBuffers.indices {
             speech.analysisBuffers[ch].samples = floats(SILKAnalysisBuffer.capacity)
             speech.analysisBuffers[ch].lastDuration = Int(words[cursor])
@@ -870,6 +874,7 @@ extension OpusEncoder {
             speech.frequencies[ch] = (0..<count).map { Int(words[cursor+1+$0]) }
             cursor += 17
         }
+        speech.smoothedTilt = floats(2)
         speech.frameSeeds = [Int(words[cursor]),Int(words[cursor+1])]
         speech.previousMidOnly = words[cursor+2]&1 != 0
         speech.previousMidOffset = Int(words[cursor+2] >> 1)

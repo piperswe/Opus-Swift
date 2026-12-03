@@ -89,7 +89,7 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `speech-delay.c` measures end-to-end lag by correlating 500 ms of seeded, band-limited noise with the public decoder output. `testSpeechDelayAgainstReference` independently replays the same input and checks both the advertised lookahead and the measured lag for ten combinations of rate and frame size.
 
-`pitch-filter.c` calls the release pitch and noise-shaping analyses for 528 frames at all 11 complexity settings. `PitchAnalysisTests` compares every whitened sample, the prediction gain and the unvoiced quantization offset. The same fixture varies target bitrate, band quality, activity and rate control. It checks the target SNR, warped and unwarped shaping gains, residual-energy gain limits, absolute and differential gain symbols, and the reconstructed gain for every subframe.
+`pitch-filter.c` calls the release pitch and noise-shaping analyses for 528 frames at all 11 complexity settings. `PitchAnalysisTests` compares every whitened sample, the prediction gain and the unvoiced quantization offset. The same fixture varies target bitrate, band quality, activity and rate control. It checks the target SNR, warped and unwarped shaping gains, residual-energy gain limits, absolute and differential gain symbols, and the reconstructed gain for every subframe. The release scalar and delayed-decision quantizers then encode these frames with continuous filter state. Swift compares every unvoiced pulse and winning dither seed, including changes between one, two, three and four candidates.
 
 ## Tonality analysis
 

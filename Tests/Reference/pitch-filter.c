@@ -11,10 +11,14 @@ static uint32_t add_float(uint32_t hash, float value) {
 }
 
 int main(void) {
+    const int decisions[] = {1,1,2,2,2,2,3,3,4,4,4};
     const int shaping_orders[] = {12,14,12,14,16,16,20,20,24,24,24};
     const int orders[] = {6,8,6,8,10,10,12,12,16,16,16};
     for (int rate=8; rate<=16; rate+=4) for (int ms=10; ms<=20; ms+=10) {
-        uint32_t seed=42, hash=2166136261u, gain_hash=2166136261u, quant_hash=2166136261u;
+        uint32_t seed=42, hash=2166136261u, gain_hash=2166136261u, quant_hash=2166136261u, pulse_hash=2166136261u, shape_hash=2166136261u;
+        silk_nsq_state quantizer={0};
+        quantizer.prev_gain_Q16=65536;
+        quantizer.lagPrev=100;
         for (int frame=0; frame<88; frame++) {
             silk_encoder_state_FLP s={0};
             silk_encoder_control_FLP c={0};
@@ -64,18 +68,33 @@ int main(void) {
             }
             silk_residual_energy_FLP(c.ResNrg,analysis,c.PredCoef,c.Gains,subframe,blocks,lpc_order);
             s.sShape.LastGainIndex=frame%64;
-            s.sCmn.nStatesDelayedDecision=2;
+            s.sCmn.nStatesDelayedDecision=decisions[complexity];
+            s.sCmn.predictLPCOrder=lpc_order;
+            s.sCmn.indices.NLSFInterpCoef_Q2=4;
             silk_process_gains_FLP(&s,&c,frame%2 ? CODE_CONDITIONALLY : CODE_INDEPENDENTLY);
             for(int k=0; k<blocks; k++) {
                 quant_hash=(quant_hash^(uint32_t)c.GainsUnq_Q16[k])*16777619u;
                 quant_hash=(quant_hash^(uint32_t)s.sCmn.indices.GainsIndices[k])*16777619u;
                 quant_hash=add_float(quant_hash,c.Gains[k]);
             }
+            for (int k=0; k<blocks; k++) {
+                for (int j=0; j<s.sCmn.shapingLPCOrder; j++)
+                    shape_hash=(shape_hash^(uint32_t)silk_float2int(c.AR[k*MAX_SHAPE_LPC_ORDER+j]*8192))*16777619u;
+                shape_hash=add_float(shape_hash,c.Tilt[k]);
+                shape_hash=(shape_hash^(uint32_t)silk_float2int(c.LF_AR_shp[k]*16384))*16777619u;
+                shape_hash=(shape_hash^(uint32_t)silk_float2int(c.LF_MA_shp[k]*16384))*16777619u;
+            }
+            shape_hash=(shape_hash^(uint32_t)silk_float2int(c.Lambda*1024))*16777619u;
+            opus_int8 pulses[320];
+            s.sCmn.indices.Seed=frame%4;
+            silk_NSQ_wrapper_FLP(&s,&c,&s.sCmn.indices,&quantizer,pulses,x+20*rate);
+            pulse_hash=(pulse_hash^(uint32_t)s.sCmn.indices.Seed)*16777619u;
+            for (int i=0; i<ms*rate; i++) pulse_hash=(pulse_hash^(uint32_t)pulses[i])*16777619u;
             quant_hash=(quant_hash^(uint32_t)s.sShape.LastGainIndex)*16777619u;
             hash=add_float(hash,c.predGain);
             for (int i=0; i<(22+ms)*rate; i++) hash=add_float(hash,residual[i]);
             hash=(hash^s.sCmn.indices.quantOffsetType)*16777619u;
         }
-        printf("%d %d %08x %08x %08x\n",rate,ms,hash,gain_hash,quant_hash);
+        printf("%d %d %08x %08x %08x %08x %08x\n",rate,ms,hash,gain_hash,quant_hash,shape_hash,pulse_hash);
     }
 }
