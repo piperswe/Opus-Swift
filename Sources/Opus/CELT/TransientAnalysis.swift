@@ -12,7 +12,7 @@ enum CELTTransientAnalysis {
         4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3,
         3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
     ]
-    static func measure(_ input: [[Float]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int) {
+    static func measure(_ input: [[Float]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int, weakTransient: Bool) {
         let decay: Float = weak ? 0.03125 : 0.0625
         var metric = 0, selected = 0
         for (index,channel) in input.enumerated() {
@@ -45,6 +45,6 @@ enum CELTTransientAnalysis {
             if score > metric { metric = score; selected = index }
         }
         let peak = min(163,max(0,Float(27*metric).squareRoot()-42))
-        return (metric > 200 && (!weak || metric >= 600),max(0,0.0069*peak-0.139).squareRoot(),selected)
+        return (metric > 200 && (!weak || metric >= 600),max(0,0.0069*peak-0.139).squareRoot(),selected,weak && metric > 200 && metric < 600)
     }
 }

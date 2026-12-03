@@ -1,5 +1,5 @@
 // PCM gain and stereo width transitions from src/opus_encoder.c.
-// Copyright 2011 Xiph.Org Foundation and contributors. See LICENSE.
+// Copyright 2010–2011 Xiph.Org Foundation and Skype Limited. See LICENSE.
 struct CELTInputFade: Sendable {
     var previousGain: Float = 1
     var previousWidth = 16384
@@ -12,7 +12,7 @@ struct CELTInputFade: Sendable {
 
     mutating func apply(_ input: [Float], channels: Int, sampleRate: Int,
                         highBandRate: Int?, width: Int) -> [Float] {
-        let gain = highBandRate.map { 1 - 0.5*CELTMath.exp2(-Float($0)/1024) } ?? 1
+        let gain = highBandRate.map { 1 - CELTMath.exp2(-Float($0)/1024) } ?? 1
         let applyGain = gain < 1 || previousGain < 1
         let applyWidth = channels == 2 && (width < 16384 || previousWidth < 16384)
         defer {

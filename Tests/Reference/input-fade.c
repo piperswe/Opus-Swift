@@ -17,7 +17,7 @@ int main(void) {
         for (int f=0; f<8; f++) {
             float samples[1920];
             int frames=(rate/400)<<(f%4);
-            float gain=high_band[f]<0 ? 1 : 1-0.5f*celt_exp2(-high_band[f]/1024.f);
+            float gain=high_band[f]<0 ? 1 : Q15ONE-SHR32(celt_exp2(-high_band[f]*QCONST16(1.f/1024,10)),1);
             for (int i=0; i<frames*channels; i++) {
                 seed=1664525u*seed+1013904223u;
                 samples[i]=(int16_t)(seed>>16)/32768.f;

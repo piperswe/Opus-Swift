@@ -49,7 +49,7 @@ public struct OpusCustomEncoder: Sendable {
     public mutating func encode(_ pcm: [Int16], bytes: Int) throws -> [UInt8] {
         try encode(pcm.map { Float($0)/32768 },bytes: bytes)
     }
-    @_spi(CCompatibility) public var storageWords: Int { CELTPrefilter.storageWords+8+4*mode.geometry.bands+2*mode.geometry.window.count }
+    @_spi(CCompatibility) public var storageWords: Int { CELTPrefilter.storageWords+9+4*mode.geometry.bands+2*mode.geometry.window.count }
     @_spi(CCompatibility) public func save(to words: UnsafeMutablePointer<UInt32>) {
         let data = encoder.customState()
         words.update(from: data,count: data.count)

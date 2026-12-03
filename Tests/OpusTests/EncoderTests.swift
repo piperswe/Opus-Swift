@@ -70,9 +70,17 @@ final class EncoderTests: XCTestCase {
     }
 
     func testLowDelayCorpusAgainstReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "lowdelay-cbr",withExtension: "bit",subdirectory: "Fixtures"))
+        try compareCBRCorpus("lowdelay-cbr", application: .restrictedLowDelay, bitrate: 96000)
+    }
+
+    func testHybridAudioCorpusAgainstReference() throws {
+        try compareCBRCorpus("audio-cbr", application: .audio, bitrate: 32000)
+    }
+
+    private func compareCBRCorpus(_ fixture: String, application: OpusApplication, bitrate: Int) throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture,withExtension: "bit",subdirectory: "Fixtures"))
         let data = try Data(contentsOf: url)
-        var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: 96000)
+        var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: bitrate,application: application)
         try encoder.setComplexity(10)
         var seed: UInt32 = 42, next = 0
         for frame in 0..<49 {
