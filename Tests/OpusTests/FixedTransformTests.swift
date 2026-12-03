@@ -47,13 +47,13 @@ final class FixedTransformTests: XCTestCase {
             for frame in 0..<96 {
                 let input = (0..<(1+frame%2)).map { channel in
                     let onset = length*(1+(frame+channel*3)%7)/8
-                    return (0..<length).map { i -> Float in
+                    return (0..<length).map { i -> Int in
                         seed = 1664525 &* seed &+ 1013904223
                         var x = Int(seed >> 16)-32768
                         if frame%12 == 0 { x = 0 }
                         else if frame%12 == 1 { x = i == onset ? 32767 : 0 }
                         else if i < onset { x >>= (frame/2)%14 }
-                        return Float(x) + Float(i%8)/8
+                        return x*4096+(i%8)*512
                     }
                 }
                 for weak in [false, true] {

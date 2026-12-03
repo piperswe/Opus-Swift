@@ -33,7 +33,7 @@ enum CELTTransientAnalysis {
         #endif
     }
 
-    static func measure(_ input: [[Float]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int, weakTransient: Bool) {
+    static func measure(_ input: [[CELTEncoderSignal]], weak: Bool) -> (transient: Bool, estimate: Float, channel: Int, weakTransient: Bool) {
         var metric = 0, selected = 0
         for (index,channel) in input.enumerated() {
             let half = channel.count/2
@@ -81,11 +81,11 @@ enum CELTTransientAnalysis {
     }
 
     #if FixedPoint
-    private static func fixedMaskMetric(_ signal: [Float], half: Int, weak: Bool) -> Int {
+    private static func fixedMaskMetric(_ signal: [Int], half: Int, weak: Bool) -> Int {
         var samples = [Int](repeating: 0, count: signal.count)
         var mem0 = 0, mem1 = 0, largest = 1
         for i in signal.indices {
-            let x = CELTGeometry.signalQ12(signal[i]) >> 12
+            let x = signal[i] >> 12
             let y = mem0+x
             mem0 = mem1+y-2*x
             mem1 = x-(y >> 1)

@@ -1,6 +1,12 @@
 // CELT mode parameters shared by the standard Opus codec and custom modes.
 import Foundation
 
+#if FixedPoint
+typealias CELTEncoderSignal = Int   // Q12
+#else
+typealias CELTEncoderSignal = Float
+#endif
+
 struct CELTGeometry: Sendable {
     var rate: Int, shortSize: Int, maxLM: Int, effective: Int
     var edges: [Int], logWidths: [Int], allocation: [Int], caps: [Int], cacheIndex: [Int], cacheBits: [Int]
@@ -32,14 +38,30 @@ struct CELTGeometry: Sendable {
     #if FixedPoint
     private let fixedTransforms: [FixedMDCT]
     let fixedWindow: [Int]
-    func forwardFixed(_ input: [Float], level: Int) -> [Int] {
-        fixedTransforms[level].forward(input.map(Self.signalQ12),window: fixedWindow)
+    func forwardFixed(_ input: [Int], level: Int) -> [Int] {
+        fixedTransforms[level].forward(input,window: fixedWindow)
     }
 
     static func signalQ12(_ x: Float) -> Int {
         Int(max(Double(Int32.min),min(Double(Int32.max),(Double(x)*4096).rounded())))
     }
     #endif
+    static func signalWord(_ sample: CELTEncoderSignal) -> UInt32 {
+        #if FixedPoint
+        return UInt32(bitPattern: Int32(sample))
+        #else
+        return sample.bitPattern
+        #endif
+    }
+
+    static func encoderSignal(_ word: UInt32) -> CELTEncoderSignal {
+        #if FixedPoint
+        return Int(Int32(bitPattern: word))
+        #else
+        return Float(bitPattern: word)
+        #endif
+    }
+
     func combFraction(at phase: Int) -> Float {
         guard phase < window.count else { return 1 }
         #if FixedPoint
@@ -51,7 +73,7 @@ struct CELTGeometry: Sendable {
     }
     func forward(_ input: [Float], level: Int) -> [Float] {
         #if FixedPoint
-        return forwardFixed(input,level: level).map { Float($0)/4096 }
+        return forwardFixed(input.map(Self.signalQ12),level: level).map { Float($0)/4096 }
         #else
         return transforms[level].forward(input,window: window)
         #endif

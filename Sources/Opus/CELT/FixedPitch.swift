@@ -55,8 +55,7 @@ enum CELTFixedPitch {
         return [4096]+[Int](repeating: 0,count: order-1)
     }
 
-    static func downsample(_ channels: ArraySlice<[Float]>) -> [Int] {
-        let input = channels.map { $0.map(CELTGeometry.signalQ12) }
+    static func downsample(_ input: [[Int]]) -> [Int] {
         let peak = input.reduce(1) { peak, channel in channel.reduce(peak) { max($0,abs($1)) } }
         let shift = max(0,F.integerLog(peak)-10)+(input.count == 2 ? 1 : 0)
         var samples = [Int](repeating: 0,count: input[0].count/2)

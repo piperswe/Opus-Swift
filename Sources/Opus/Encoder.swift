@@ -141,7 +141,7 @@ public struct OpusEncoder: Sendable {
     private var delayedIntra: Float = 1
     private var energyError = [Float](repeating: 0,count: 42)
     private var energies = [Float](repeating: 0,count: 42)
-    private var overlap = Array(repeating: [Float](repeating: 0,count: 120),count: 2)
+    private var overlap = Array(repeating: [CELTEncoderSignal](repeating: 0,count: 120),count: 2)
     private var emphasis = CELTEmphasis()
 
     public init(sampleRate: Int, channels: Int, bitrate: Int = 64000, application: OpusApplication = .restrictedLowDelay) throws {
@@ -709,7 +709,7 @@ public struct OpusEncoder: Sendable {
         overlapPeak = pcm.suffix(c*geometry.window.count/up).reduce(Float.zero) { max($0,abs($1)) }
         var spectrum = [[Float]](), target = energies
         var amplitudes = [CELTBandAmplitude](repeating: 0,count: energies.count)
-        var time = [[Float]]()
+        var time = [[CELTEncoderSignal]]()
         for ch in 0..<c {
             var input = overlap[ch]
             for i in 0..<n {
@@ -759,12 +759,12 @@ public struct OpusEncoder: Sendable {
         var blocks = transient ? m : 1
         #if FixedPoint
         typealias Bin = Int
-        func transform(_ signal: [Float], level: Int) -> [Bin] { geometry.forwardFixed(signal,level: level) }
+        func transform(_ signal: [CELTEncoderSignal], level: Int) -> [Bin] { geometry.forwardFixed(signal,level: level) }
         #else
         typealias Bin = Float
-        func transform(_ signal: [Float], level: Int) -> [Bin] { geometry.forward(signal,level: level) }
+        func transform(_ signal: [CELTEncoderSignal], level: Int) -> [Bin] { geometry.forward(signal,level: level) }
         #endif
-        func frequencyBins(_ signal: [Float], shortBlocks: Bool) -> [Bin] {
+        func frequencyBins(_ signal: [CELTEncoderSignal], shortBlocks: Bool) -> [Bin] {
             var freq: [Bin]
             if shortBlocks {
                 freq = .init(repeating: 0,count: n)
@@ -1091,7 +1091,8 @@ extension OpusEncoder {
         data += [UInt32(flags | (isLFE ? 128 : 0) | (lsbDepth << 8) | (Int(frameDuration.rawValue-5000) << 16)),UInt32(quietDuration)]
         data += allocationWords
         data += [delayedIntra.bitPattern, UInt32(consecutiveTransients)]
-        for a in [energyError,energies,overlap[0],overlap[1]] { data += a.map(\.bitPattern) }
+        for a in [energyError,energies] { data += a.map(\.bitPattern) }
+        for channel in overlap { data += channel.map(CELTGeometry.signalWord) }
         data += emphasis.words
         data += prefilter.archive()
         data += [UInt32(speech.internalRate),UInt32(speech.inputChannels),UInt32(lastCodedHeader.map { Int($0.toc)+1 } ?? 0)]
@@ -1178,7 +1179,11 @@ extension OpusEncoder {
             defer { cursor += count }
             return UnsafeBufferPointer(start: words+cursor,count: count).map(Float.init(bitPattern:))
         }
-        energyError = floats(42); energies = floats(42); overlap = [floats(120),floats(120)]
+        energyError = floats(42); energies = floats(42)
+        overlap = (0..<2).map { _ in
+            defer { cursor += 120 }
+            return UnsafeBufferPointer(start: words+cursor,count: 120).map(CELTGeometry.encoderSignal)
+        }
         emphasis = CELTEmphasis(restoring: words+cursor); cursor += 2
         prefilter = CELTPrefilter(words+cursor); cursor += CELTPrefilter.storageWords
         speech.internalRate = Int(words[cursor]); speech.inputChannels = Int(words[cursor+1])
@@ -1279,9 +1284,10 @@ extension OpusEncoder {
     func customState() -> [UInt32] {
         var words = [finalRange, delayedIntra.bitPattern, UInt32(consecutiveTransients)]
         words += allocationWords
-        for values in [energyError, energies, overlap[0], overlap[1]] {
+        for values in [energyError, energies] {
             words += values.map(\.bitPattern)
         }
+        for channel in overlap { words += channel.map(CELTGeometry.signalWord) }
         words += emphasis.words
         words.append(overlapPeak.bitPattern)
         words += prefilter.archive()
@@ -1300,7 +1306,11 @@ extension OpusEncoder {
         }
         energyError = read(2*geometry.bands)
         energies = read(2*geometry.bands)
-        overlap = [read(geometry.window.count),read(geometry.window.count)]
+        let overlapCount = geometry.window.count
+        overlap = (0..<2).map { _ in
+            defer { offset += overlapCount }
+            return words[offset..<offset+overlapCount].map(CELTGeometry.encoderSignal)
+        }
         emphasis = CELTEmphasis(restoring: words.baseAddress!+offset); offset += 2
         overlapPeak = Float(bitPattern: words[offset])
         prefilter = CELTPrefilter(words.baseAddress!+offset+1)

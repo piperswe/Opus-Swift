@@ -42,10 +42,10 @@ struct CELTEmphasis {
         #endif
     }
 
-    mutating func analysis(_ x: Float, geometry: CELTGeometry, channel: Int) -> Float {
+    mutating func analysis(_ x: Float, geometry: CELTGeometry, channel: Int) -> CELTEncoderSignal {
         #if FixedPoint
         let sample = Int(Int16(clamping: Int(x.rounded(.toNearestOrEven))))
-        return Float(preemphasize(sample,coefficients: geometry.preemphasis,channel: channel))/4096
+        return preemphasize(sample,coefficients: geometry.preemphasis,channel: channel)
         #else
         let coefficients = geometry.preemphasis
         if coefficients[1] == 0 {
