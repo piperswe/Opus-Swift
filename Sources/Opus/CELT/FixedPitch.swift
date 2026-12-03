@@ -13,7 +13,7 @@ enum CELTFixedPitch {
         return max(-2147483647,min(2147483647,result << 2))
     }
 
-    static func predictor(_ input: [Int], order: Int) -> [Int] {
+    static func autocorrelation(_ input: [Int], order: Int) -> (values: [Int], shift: Int) {
         let roughPower = input.reduce(1+(input.count << 7)) { $0+(($1*$1) >> 9) }
         let shift = max(0,(F.integerLog(roughPower)-20)/2)
         let x = shift == 0 ? input : input.map { ($0+(1 << (shift-1))) >> shift }
@@ -23,6 +23,11 @@ enum CELTFixedPitch {
         if shift == 0 { ac[0] += 1 }
         let normalShift = F.integerLog(ac[0])-28
         for i in ac.indices { ac[i] >>= normalShift }
+        return (ac, 2*shift + normalShift)
+    }
+
+    static func predictor(_ input: [Int], order: Int) -> [Int] {
+        var ac = autocorrelation(input, order: order).values
         ac[0] += ac[0] >> 13
         for i in 1...order { ac[i] -= F.q15(2*i*i,ac[i]) }
 

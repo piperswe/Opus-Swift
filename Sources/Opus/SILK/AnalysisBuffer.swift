@@ -19,9 +19,11 @@ struct SILKAnalysisBuffer: Sendable {
     mutating func frame(_ input: [Int], rate: Int) -> (history: [Float], signal: [Float], window: [Float]) {
         let start = 20*rate, write = start + 5*rate
         samples.replaceSubrange(write..<write+input.count, with: input.map(Float.init))
+        #if !FixedPoint
         for i in 0..<8 {
             samples[write+i*(input.count/8)] += Float(1-(i & 2))*1e-6
         }
+        #endif
         let history = Array(samples[start-16..<start])
         let signal = Array(samples[start..<start+input.count])
         let window = Array(samples.prefix(write+input.count))

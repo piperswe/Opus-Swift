@@ -408,7 +408,13 @@ struct SILKFrameEncoder: Sendable {
             else if ch == 1 && previousMidOnly { coding = .independentWithoutScale }
             else { coding = .conditional(previousLag: packet.lastLag[ch]) }
             let target = frames[ch].signal
-            let pitch = SILKPitchAnalysis.filter(Array(frames[ch].window.dropLast(3*rate)), rate: rate, complexity: complexity)
+            let pitchWindow = frames[ch].window.dropLast(3*rate)
+            #if FixedPoint
+            let fixedPitch = SILKFixedPitchAnalysis.filter(pitchWindow.map(Int.init), rate: rate, complexity: complexity)
+            let pitch = (gain: Float(fixedPitch.gainQ16)/65536, residual: fixedPitch.residual.map(Float.init))
+            #else
+            let pitch = SILKPitchAnalysis.filter(Array(pitchWindow), rate: rate, complexity: complexity)
+            #endif
             let reset = firstFrame || (ch == 1 && previousMidOnly)
             let blocks = target.count/(5*rate)
             var voice: SILKNoiseQuantizer.Voice?
@@ -444,7 +450,16 @@ struct SILKFrameEncoder: Sendable {
             let coefficients = Self.prediction(target, previous: frames[ch].history, rate: rate, complexity: complexity,
                                                activity: activityLevels[ch], firstFrame: reset, previousSpectrum: frequencies[ch], noise: noise,
                                                voice: voice, window: frames[ch].window)
-            let offset = voice.map { $0.ltp.gainDB+Float(tilt)/32768 > 1 ? 0 : 1 } ?? SILKPitchAnalysis.unvoicedOffset(pitch.residual, rate: rate)
+            let offset: Int
+            if let voice {
+                offset = voice.ltp.gainDB+Float(tilt)/32768 > 1 ? 0 : 1
+            } else {
+                #if FixedPoint
+                offset = SILKFixedPitchAnalysis.unvoicedOffset(fixedPitch.residual, rate: rate)
+                #else
+                offset = SILKPitchAnalysis.unvoicedOffset(pitch.residual, rate: rate)
+                #endif
+            }
             if fec && activityLevels[ch] > 77 {
                 let mainGains = SILKNoiseGains.quantize(coefficients.gainsQ16,previous: gainIndex[ch],conditional: coding.usesDelta)
                 var symbols = mainGains.symbols

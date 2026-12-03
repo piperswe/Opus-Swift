@@ -24,7 +24,7 @@ cmp Tests/OpusTests/Fixtures/fixed-coarse-energy.txt "$tmp/coarse-energy.txt"
 cmp Tests/OpusTests/Fixtures/fixed-emphasis.txt "$tmp/emphasis.txt"
 "$tmp/comb" > "$tmp/comb.txt"
 cmp Tests/OpusTests/Fixtures/fixed-comb.txt "$tmp/comb.txt"
-for name in transient resolution dynalloc vbr stereo-allocation pvq pitch; do
+for name in transient resolution dynalloc vbr stereo-allocation pvq pitch silk-pitch; do
     "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/celt" -I"$ref/src" -I"$ref/include" -I"$ref/silk" "Tests/Reference/fixed-$name.c" "$ref/.libs/libopus.a" -lm -o "$tmp/$name"
     "$tmp/$name" > "$tmp/$name.txt"
     cmp "Tests/OpusTests/Fixtures/fixed-$name.txt" "$tmp/$name.txt"
