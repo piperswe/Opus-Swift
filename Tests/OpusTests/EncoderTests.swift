@@ -45,7 +45,7 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(cursor,data.count)
     }
 
-    func testForcedSpeechPacketsAgainstReference() throws {
+    func testModeTransitionPacketsAgainstReference() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "forced-modes", withExtension: "bit", subdirectory: "Fixtures"))
         let data = [UInt8](try Data(contentsOf: url))
         var cursor = 0
@@ -53,7 +53,12 @@ final class EncoderTests: XCTestCase {
         encoder.variableBitrate = true; encoder.constrainedVariableBitrate = true
         encoder.forcedMode = .silk; encoder.requestedBandwidth = .wide
         var seed: UInt32 = 42
-        for frame in 0..<12 {
+        for frame in 0..<24 {
+            if frame == 12 {
+                try encoder.setBitrate(32000)
+                encoder.forcedMode = .hybrid
+                encoder.requestedBandwidth = .full
+            }
             var pcm = [Int16]()
             for i in 0..<1920 {
                 seed = seed &* 1664525 &+ 1013904223
@@ -75,6 +80,10 @@ final class EncoderTests: XCTestCase {
 
     func testHybridAudioCorpusAgainstReference() throws {
         try compareCBRCorpus("audio-cbr", application: .audio, bitrate: 32000)
+    }
+
+    func testVoiceCorpusAgainstReference() throws {
+        try compareCBRCorpus("voip-cbr", application: .voice, bitrate: 20000)
     }
 
     private func compareCBRCorpus(_ fixture: String, application: OpusApplication, bitrate: Int) throws {

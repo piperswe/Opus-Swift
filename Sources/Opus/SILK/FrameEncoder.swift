@@ -22,7 +22,23 @@ struct SILKFrameEncoder: Sendable {
     var activity = [SILKVoiceActivity(), SILKVoiceActivity()]
     var stereo = SILKStereoAnalysis()
     var previousIndices = SILKStereoAnalysis.Indices()
+    static let minimumHighpass = SILKVoiceActivity.logQ7(60) << 8
+    var highpassTarget = minimumHighpass, previousLowBandQuality = 0
     var previousActivity = 0
+
+    private mutating func updateHighpassTarget(rate: Int) {
+        let pitch = pitchHistory[0]
+        guard pitch.correlation > 0 && pitch.lag > 0 else { return }
+        let frequency = ((rate*1000) << 16)/pitch.lag
+        var log = SILKVoiceActivity.logQ7(frequency)-2048
+        let minimum = Self.minimumHighpass >> 8
+        let quality = (-4*previousLowBandQuality*previousLowBandQuality) >> 16
+        log += (quality*(log-minimum)) >> 16
+        let delta = log-(highpassTarget >> 8)
+        let change = max(-51,min(51,delta < 0 ? 3*delta : delta))
+        highpassTarget += (previousActivity*change*6554) >> 16
+        highpassTarget = max(Self.minimumHighpass,min(SILKVoiceActivity.logQ7(100) << 8,highpassTarget))
+    }
     var internalRate = 0
     var inputChannels = 0
 
@@ -249,10 +265,12 @@ struct SILKFrameEncoder: Sendable {
             pitchHistory[1] = PitchHistory()
             frequencies[1] = []
         }
+        updateHighpassTarget(rate: rate)
         let frames = (0..<coded).map { analysisBuffers[$0].frame(samples[$0], rate: rate) }
         let activityResults = (0..<coded).map { activity[$0].analyze(samples[$0], rate: rate) }
         let activityLevels = samples.indices.map { $0 < coded ? activityResults[$0].activity : 0 }
         previousActivity = activityLevels[0]
+        previousLowBandQuality = activityResults[0].quality[0]
         var active = activityLevels.map { $0 >= 13 }
         if midOnly { active[1] = false }
         var coder = RangeEncoder(capacity: capacity)
