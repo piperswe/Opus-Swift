@@ -69,6 +69,19 @@ public struct OpusCustomEncoder: Sendable {
     public mutating func encode(_ pcm: [Int16], bytes: Int) throws -> [UInt8] {
         try encode(pcm.map { Float($0)/32768 },bytes: bytes)
     }
+    /// Writes a custom packet and returns its length in bytes.
+    public mutating func encode(_ pcm: UnsafeBufferPointer<Float>, into output: UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+        let packet = try encode(Array(pcm), bytes: output.count)
+        _ = output.update(from: packet)
+        return packet.count
+    }
+
+    public mutating func encode(_ pcm: UnsafeBufferPointer<Int16>, into output: UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+        let packet = try encode(Array(pcm), bytes: output.count)
+        _ = output.update(from: packet)
+        return packet.count
+    }
+
     @_spi(CCompatibility) public var storageWords: Int { CELTPrefilter.storageWords+22+4*mode.geometry.bands+2*mode.geometry.window.count }
     @_spi(CCompatibility) public func save(to words: UnsafeMutablePointer<UInt32>) {
         let data = encoder.customState()
@@ -130,6 +143,19 @@ public struct OpusCustomDecoder: Sendable {
     public mutating func decodeInt16(_ packet: [UInt8]?, frameSize: Int) throws -> [Int16] {
         try decodeFloat(packet,frameSize: frameSize).map { Int16(max(-32768,min(32767,$0*32768)).rounded(.toNearestOrEven)) }
     }
+    /// Returns frames per channel. For a lost packet, size the buffer for the desired duration.
+    public mutating func decode(_ packet: [UInt8]?, into output: UnsafeMutableBufferPointer<Float>) throws -> Int {
+        let pcm = try decodeFloat(packet, frameSize: output.count / channels)
+        _ = output.update(from: pcm)
+        return pcm.count / channels
+    }
+
+    public mutating func decode(_ packet: [UInt8]?, into output: UnsafeMutableBufferPointer<Int16>) throws -> Int {
+        let pcm = try decodeInt16(packet, frameSize: output.count / channels)
+        _ = output.update(from: pcm)
+        return pcm.count / channels
+    }
+
     @_spi(CCompatibility) public var storageWords: Int {
         1+CELTFrameDecoder.stateWordCount+8*(mode.geometry.bands-21)+(mode.geometry.window.count-120)
     }

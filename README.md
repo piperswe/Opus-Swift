@@ -11,6 +11,7 @@ The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 
 ### Acceptance checklist
 
 - [x] Match the 8 kHz mono floating-point custom-mode packets and require exact packet and final-range comparisons for all 300 packets across ten custom modes in each arithmetic configuration.
+- [x] Expose caller-provided custom-mode packet and PCM buffers and verify both sample types, sliced input, short output, retry, and packet loss.
 - [ ] Verify the latest surround, projection, custom-control and CLI changes against the pinned Linux x86-64 release build.
 - [ ] Finish the outstanding Swift upstream test cases and reconcile their assertions and inputs against the [case-level coverage map](Tests/Reference/COVERAGE.md#upstream-cases).
 - [ ] Run the complete acceptance command on the release candidate, including macOS and Linux, all 120 decoder-vector cases per arithmetic configuration, simulator builds, the downstream client, C callers, feature configurations and CLI comparisons.

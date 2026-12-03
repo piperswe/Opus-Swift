@@ -60,6 +60,75 @@ final class CustomModeTests: XCTestCase {
         XCTAssertEqual(encoder.bitrate,44000)
     }
 
+    func testCallerBuffersAndSlices() throws {
+        let mode = try OpusCustomMode(sampleRate: 44100, frameSize: 256)
+        var encoder = try OpusCustomEncoder(mode: mode, channels: 2)
+        try encoder.setBitrate(44000)
+        var referenceEncoder = encoder
+        let samples = (0..<514).map { Int16(($0 % 373 - 186) * 92) }
+        let input = Array(samples[1...512])
+        let floats = samples.map { Float($0) / 32768 }
+        var storage = [UInt8](repeating: 0xab, count: 243)
+        var decoder = try OpusCustomDecoder(mode: mode, channels: 2)
+        var referenceDecoder = decoder
+
+        for floating in [false, true] {
+            let reference = try referenceEncoder.encode(input, bytes: 241)
+            let count = try storage.withUnsafeMutableBufferPointer { buffer in
+                let output = UnsafeMutableBufferPointer(rebasing: buffer[1...241])
+                if floating {
+                    return try floats.withUnsafeBufferPointer {
+                        try encoder.encode(.init(rebasing: $0[1...512]), into: output)
+                    }
+                }
+                return try samples.withUnsafeBufferPointer {
+                    let pcm = UnsafeBufferPointer(rebasing: $0[1...512])
+                    XCTAssertThrowsError(try encoder.encode(pcm, into: .init(rebasing: output.prefix(1))))
+                    return try encoder.encode(pcm, into: output)
+                }
+            }
+            XCTAssertEqual(count, reference.count)
+            XCTAssertEqual(storage[0], 0xab)
+            XCTAssertEqual(Array(storage[1...count]), reference)
+            XCTAssertTrue(storage[(count+1)...].allSatisfy { $0 == 0xab })
+            XCTAssertEqual(encoder.finalRange, referenceEncoder.finalRange)
+
+            if floating {
+                var pcm = [Float](repeating: 42, count: 516)
+                let expected = try referenceDecoder.decodeFloat(reference, frameSize: 256)
+                try pcm.withUnsafeMutableBufferPointer {
+                    let frames = try decoder.decode(reference, into: .init(rebasing: $0[1..<515]))
+                    XCTAssertEqual(frames, 256)
+                }
+                XCTAssertEqual(Array(pcm[1...512]), expected)
+                XCTAssertEqual(pcm[0], 42)
+                XCTAssertEqual(Array(pcm.suffix(3)), [42, 42, 42])
+            } else {
+                var pcm = [Int16](repeating: 123, count: 516)
+                let expected = try referenceDecoder.decodeInt16(reference, frameSize: 256)
+                try pcm.withUnsafeMutableBufferPointer {
+                    let tooSmall = UnsafeMutableBufferPointer(rebasing: $0[1...511])
+                    XCTAssertThrowsError(try decoder.decode(reference, into: tooSmall)) { error in
+                        XCTAssertEqual(error as? OpusError, .bufferTooSmall)
+                    }
+                    XCTAssertTrue(tooSmall.allSatisfy { $0 == 123 })
+                    let frames = try decoder.decode(reference, into: .init(rebasing: $0[1..<515]))
+                    XCTAssertEqual(frames, 256)
+                }
+                XCTAssertEqual(Array(pcm[1...512]), expected)
+                XCTAssertEqual(pcm[0], 123)
+                XCTAssertEqual(Array(pcm.suffix(3)), [123, 123, 123])
+            }
+            XCTAssertEqual(decoder.finalRange, referenceDecoder.finalRange)
+        }
+        var concealed = [Float](repeating: 0, count: 512)
+        try concealed.withUnsafeMutableBufferPointer {
+            let frames = try decoder.decode(nil, into: $0)
+            XCTAssertEqual(frames, 256)
+        }
+        XCTAssertEqual(concealed, try referenceDecoder.decodeFloat(nil, frameSize: 256))
+    }
+
     func testCustomRatesAndDurations() throws {
         for (rate,n) in [(8000,80),(16000,160),(32000,320),(44100,512),(48000,192),(96000,960)] {
             let mode = try OpusCustomMode(sampleRate: rate,frameSize: n)

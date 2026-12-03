@@ -121,12 +121,10 @@ public func customDecoderDestroy(_ state: UnsafeMutableRawPointer?) { free(state
 @_cdecl("opus_custom_encode")
 public func customEncodeInt16(_ state: UnsafeMutableRawPointer?,_ pcm: UnsafePointer<Int16>?,_ frame: Int32,
                              _ packet: UnsafeMutablePointer<UInt8>?,_ size: Int32) -> Int32 {
-    guard let pcm,let packet,frame>0,frame<=1024 else { return OpusError.badArgument.rawValue }
+    guard let pcm,let packet,frame>0,frame<=1024,size>=2 else { return OpusError.badArgument.rawValue }
     return useEncoder(state) { codec in
-        let input = Array(UnsafeBufferPointer(start: pcm,count: Int(frame)*codec.channels))
-        let bytes = try codec.encode(input,bytes: Int(size))
-        packet.update(from: bytes,count: bytes.count)
-        return bytes.count
+        let input = UnsafeBufferPointer(start: pcm, count: Int(frame) * codec.channels)
+        return try codec.encode(input, into: .init(start: packet, count: Int(size)))
     }
 }
 @_cdecl("opus_custom_decode")
@@ -135,21 +133,19 @@ public func customDecodeInt16(_ state: UnsafeMutableRawPointer?,_ packet: Unsafe
     guard let pcm,(0...1276).contains(size),frame>0 else { return OpusError.badArgument.rawValue }
     return useDecoder(state) { codec in
         let bytes = packet.map { Array(UnsafeBufferPointer(start: $0,count: Int(size))) }
-        let output = try codec.decodeInt16(bytes,frameSize: Int(frame))
-        pcm.update(from: output,count: output.count)
-        return output.count/codec.channels
+        if bytes == nil && Int(frame) > codec.mode.maximumFrameSize { throw OpusError.badArgument }
+        let capacity = min(Int(frame), codec.mode.maximumFrameSize) * codec.channels
+        return try codec.decode(bytes, into: .init(start: pcm, count: capacity))
     }
 }
 
 @_cdecl("opus_custom_encode_float")
 public func customEncodeFloat(_ state: UnsafeMutableRawPointer?,_ pcm: UnsafePointer<Float>?,_ frame: Int32,
                              _ packet: UnsafeMutablePointer<UInt8>?,_ size: Int32) -> Int32 {
-    guard let pcm,let packet,frame>0,frame<=1024 else { return OpusError.badArgument.rawValue }
+    guard let pcm,let packet,frame>0,frame<=1024,size>=2 else { return OpusError.badArgument.rawValue }
     return useEncoder(state) { codec in
-        let input = Array(UnsafeBufferPointer(start: pcm,count: Int(frame)*codec.channels))
-        let bytes = try codec.encode(input,bytes: Int(size))
-        packet.update(from: bytes,count: bytes.count)
-        return bytes.count
+        let input = UnsafeBufferPointer(start: pcm, count: Int(frame) * codec.channels)
+        return try codec.encode(input, into: .init(start: packet, count: Int(size)))
     }
 }
 @_cdecl("opus_custom_decode_float")
@@ -158,9 +154,9 @@ public func customDecodeFloat(_ state: UnsafeMutableRawPointer?,_ packet: Unsafe
     guard let pcm,(0...1276).contains(size),frame>0 else { return OpusError.badArgument.rawValue }
     return useDecoder(state) { codec in
         let bytes = packet.map { Array(UnsafeBufferPointer(start: $0,count: Int(size))) }
-        let output = try codec.decodeFloat(bytes,frameSize: Int(frame))
-        pcm.update(from: output,count: output.count)
-        return output.count/codec.channels
+        if bytes == nil && Int(frame) > codec.mode.maximumFrameSize { throw OpusError.badArgument }
+        let capacity = min(Int(frame), codec.mode.maximumFrameSize) * codec.channels
+        return try codec.decode(bytes, into: .init(start: pcm, count: capacity))
     }
 }
 #endif
