@@ -101,7 +101,7 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 ## Tonality analysis
 
-`tonality.c` exercises the release classifier at 16, 24 and 48 kHz in mono and stereo, changing frame length between 2.5, 5, 10 and 20 ms. `TonalityTests` checks 600 frames of silence, noise and periodic PCM. Each valid result must agree on detected bandwidth and rounded speech probabilities. The absolute tolerance for the three floating-point probability values is 0.00005.
+`tonality.c` exercises the release classifier at 16, 24 and 48 kHz in mono and stereo, changing frame length between 2.5, 5, 10 and 20 ms. `TonalityTests` checks 600 frames of silence, noise and periodic PCM. Each valid result must agree on detected bandwidth and rounded speech probabilities. The probability values, spectral activity, tonality, slope and pitch ratio use an absolute tolerance of 0.00005. All 19 leakage boosts must match exactly. The 140-frame lookahead fixture checks overlapping windows, changes in the amount of future PCM, ring wraparound and restoration of a live analysis state. The delayed-decision CLI comparison uses 94 consecutive 96 kbit/s stereo CBR packets.
 
 ## Neural fixtures
 

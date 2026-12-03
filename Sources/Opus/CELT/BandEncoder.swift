@@ -41,7 +41,8 @@ struct BandEncoder {
 
     private func normalized(_ values: [Float]) -> [Float] {
         let norm = (values.reduce(Float(1e-15)) { $0+$1*$1 }).squareRoot()
-        return values.map { $0/norm }
+        let inverse = 1/norm
+        return values.map { $0*inverse }
     }
 
     private func search(_ input: [Float], pulses: Int) -> [Int] {
@@ -50,7 +51,7 @@ struct BandEncoder {
         if pulses > x.count/2 {
             var sum = x.reduce(0,+)
             if !(sum > 1e-15 && sum < 64) { x = .init(repeating: 0,count: x.count); x[0] = 1; sum = 1 }
-            let ratio = (Float(pulses)+0.8)/sum
+            let ratio = (Float(pulses)+0.8)*(1/sum)
             for i in x.indices {
                 magnitudes[i] = Int(x[i]*ratio)
                 left -= magnitudes[i]
@@ -62,7 +63,7 @@ struct BandEncoder {
             var best = 0, numerator: Float = -1, denominator: Float = 0
             for j in x.indices {
                 let dot = xy+x[j], norm = yy+Float(2*magnitudes[j])
-                if denominator*dot*dot > numerator*norm {
+                if denominator*(dot*dot) > numerator*norm {
                     numerator = dot*dot; denominator = norm; best = j
                 }
             }

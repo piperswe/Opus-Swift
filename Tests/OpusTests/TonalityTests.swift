@@ -3,6 +3,36 @@ import XCTest
 @testable import Opus
 
 final class TonalityTests: XCTestCase {
+    func testOverlappingAnalysisWindows() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "tonality-lookahead",withExtension: "txt",subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(rows.count,140)
+        var seed: UInt32 = 42, pcm = [Float]()
+        for i in 0..<(240*960*2) {
+            seed = seed &* 1664525 &+ 1013904223
+            let noise = Int(Int16(truncatingIfNeeded: seed >> 16))
+            let tone = (i/2%149-74)*240
+            let sample = (i/(960*2*9))%2 == 1 ? noise : tone+noise/8
+            pcm.append(Float(sample)/32768)
+        }
+        var analysis = TonalityAnalysis()
+        for (frame,row) in rows.enumerated() {
+            let fields = row.split(separator: " ")
+            let count = try XCTUnwrap(Int(fields[1]))
+            let start = frame*960*2, window = Array(pcm[start..<start+count*2])
+            let actual = try XCTUnwrap(analysis.analyze(window,channels: 2,sampleRate: 48000,lsb: 16,frameSize: 960))
+            XCTAssertEqual(actual.bandwidth,Int(fields[2]))
+            for (value,expected) in zip([actual.music,actual.minimum,actual.maximum,actual.spectrum.tone], fields[3...]) {
+                XCTAssertEqual(value,try XCTUnwrap(Float(expected)),accuracy: 0.00005,"frame \(frame)")
+            }
+            if frame == 69 {
+                let state = analysis.save()
+                XCTAssertEqual(state.count,TonalityAnalysis.storageWords)
+                analysis = state.withUnsafeBufferPointer { TonalityAnalysis(restoring: $0.baseAddress!) }
+            }
+        }
+    }
+
     func testScalarMusicProbabilityAndBandwidth() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "tonality", withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")

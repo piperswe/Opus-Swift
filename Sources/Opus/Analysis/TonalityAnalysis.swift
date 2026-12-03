@@ -26,7 +26,7 @@ struct TonalityAnalysis: Sendable {
     var hp: Float = 0, loudness: Float = 0, lowCount: Float = 0, tone: Float = 0
     var count = 0, slot = 0, bandwidth = 0
     var records = [Observation](repeating: Observation(), count: 100)
-    var write = 0, read = 0, subframe = 0
+    var write = 0, read = 0, subframe = 0, analyzedAhead = 0
 
     private mutating func append(_ pcm: ArraySlice<Float>, channels: Int, sampleRate: Int) {
         var mono = [Float]()
@@ -58,11 +58,14 @@ struct TonalityAnalysis: Sendable {
         hp += Float(power)
     }
 
-    mutating func analyze(_ pcm: [Float], channels: Int, sampleRate: Int, lsb: Int) -> (music: Float, minimum: Float, maximum: Float, bandwidth: Int, spectrum: Spectrum)? {
-        var offset = 0
-        while offset < pcm.count {
+    mutating func analyze(_ pcm: [Float], channels: Int, sampleRate: Int, lsb: Int, frameSize: Int? = nil) -> (music: Float, minimum: Float, maximum: Float, bandwidth: Int, spectrum: Spectrum)? {
+        let requested = pcm.count/channels
+        let available = min(requested & ~1,95*(sampleRate/50))
+        let length = frameSize ?? requested
+        var offset = min(analyzedAhead,available)*channels
+        while offset < available*channels {
             let remaining = (720-input.count)*sampleRate/24000*channels
-            let end = min(pcm.count, offset+remaining)
+            let end = min(available*channels,offset+remaining)
             append(pcm[offset..<end], channels: channels, sampleRate: sampleRate)
             offset = end
             if input.count == 720 {
@@ -74,7 +77,8 @@ struct TonalityAnalysis: Sendable {
             }
         }
         var pos = read
-        let length = pcm.count/channels, lookahead = (write-read+100)%100
+        analyzedAhead = max(0,available-length)
+        let lookahead = (write-read+100)%100
         subframe += length/(sampleRate/400)
         read = (read+subframe/8)%100
         subframe %= 8
@@ -300,10 +304,10 @@ struct TonalityAnalysis: Sendable {
 }
 
 extension TonalityAnalysis {
-    static let storageWords = 720+720+54+19+288+32+4+9+24+3+4+7+1200
+    static let storageWords = 720+720+54+19+288+32+4+9+24+3+4+8+1200
 
     func save() -> [UInt32] {
-        var words = [count, slot, bandwidth, write, read, subframe, input.count].map(UInt32.init)
+        var words = [count, slot, bandwidth, write, read, subframe, input.count, analyzedAhead].map(UInt32.init)
         for array in [previousAngle, firstDifference, secondDifference, previousBand, low, high, meanEnergy,
                       energy, logs, memory, mean, variance, recurrent, downsample, [hp, loudness, lowCount, tone], input] {
             words += array.map(\.bitPattern)
@@ -335,6 +339,7 @@ extension TonalityAnalysis {
         count = integer(); slot = integer(); bandwidth = integer()
         write = integer(); read = integer(); subframe = integer()
         let samples = integer()
+        analyzedAhead = integer()
         previousAngle = floats(240); firstDifference = floats(240); secondDifference = floats(240)
         previousBand = floats(18); low = floats(18); high = floats(18); meanEnergy = floats(19)
         energy = floats(144); logs = floats(144); memory = floats(32); mean = floats(4)

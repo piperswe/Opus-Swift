@@ -42,7 +42,8 @@ private func encode<T>(_ state: UnsafeMutablePointer<UInt32>?, _ input: UnsafePo
         var encoder = try OpusEncoder(restoring: state)
         let consumed = encoder.frameDuration.samples(at: encoder.sampleRate) ?? Int(frames)
         guard Int(frames) >= consumed, consumed <= encoder.sampleRate*120/1000 else { throw OpusError.badArgument }
-        let pcm = UnsafeBufferPointer(start: input,count: consumed*encoder.channels)
+        let analysisSize = min(Int(frames),95*(encoder.sampleRate/50))
+        let pcm = UnsafeBufferPointer(start: input,count: analysisSize*encoder.channels)
         let result = try operation(&encoder,pcm,.init(start: packet,count: Int(capacity)))
         encoder.save(to: state)
         return Int32(result)

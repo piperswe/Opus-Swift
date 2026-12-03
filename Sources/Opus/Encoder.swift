@@ -55,6 +55,7 @@ public struct OpusEncoder: Sendable {
     public var predictionDisabled = false
     public var phaseInversionDisabled = false
     public private(set) var lsbDepth = 24
+    private var inputPrecision: Int?
     private var quietDuration = 0
     public var inDTX: Bool { discontinuousTransmission && quietDuration >= 400 }
     public mutating func setLSBDepth(_ bits: Int) throws {
@@ -181,7 +182,10 @@ public struct OpusEncoder: Sendable {
     private mutating func encode(_ pcm: [Float], maximumBytes: Int, precision: Int) throws -> [UInt8] {
         if let n = frameDuration.samples(at: sampleRate) {
             guard pcm.count >= n*channels && pcm.count.isMultiple(of: channels) else { throw OpusError.badArgument }
-            return try encodePacket(Array(pcm.prefix(n*channels)), maximumBytes: maximumBytes, precision: precision)
+            let window = min(pcm.count,95*(sampleRate/50)*channels)
+            guard pcm.prefix(window).allSatisfy(\.isFinite) else { throw OpusError.badArgument }
+            return try encodePacket(Array(pcm.prefix(n*channels)), maximumBytes: maximumBytes, precision: precision,
+                                    lookahead: pcm.count > n*channels ? Array(pcm.prefix(window)) : nil)
         }
         return try encodePacket(pcm, maximumBytes: maximumBytes, precision: precision)
     }
@@ -220,7 +224,7 @@ public struct OpusEncoder: Sendable {
         return variableBitrate ? data : try OpusPacket.pad(data,to: max(data.count,cbrBytes))
     }
 
-    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, layout: PacketHeader? = nil) throws -> [UInt8] {
+    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, layout: PacketHeader? = nil, lookahead: [Float]? = nil) throws -> [UInt8] {
         let count = pcm.count/channels
         let valid = [1,2,4,8,16,24,32,40,48].contains(count/(sampleRate/400))
         guard maximumBytes > 0, valid, count.isMultiple(of: sampleRate/400), pcm.count == count*channels,
@@ -249,7 +253,8 @@ public struct OpusEncoder: Sendable {
             for i in 0..<blocks {
                 let base = i*unit*channels
                 let subframe = Array(pcm[base..<base+unit*channels])
-                let encoded = try next.encodePacket(subframe, maximumBytes: perFrame, precision: precision, layout: layout)
+                let future = lookahead.map { Array($0.dropFirst(base)) }
+                let encoded = try next.encodePacket(subframe, maximumBytes: perFrame, precision: precision, layout: layout,lookahead: future)
                 if layout == nil { layout = PacketHeader(toc: encoded[0]) }
                 try merged.append(encoded)
             }
@@ -262,7 +267,7 @@ public struct OpusEncoder: Sendable {
         let sizes = [sampleRate/400,sampleRate/200,sampleRate/100,sampleRate/50]
         guard let lm = sizes.firstIndex(of: count) else { throw OpusError.badArgument }
         var next = self
-        next.bitrate = rate; next.lastFrameSize = count
+        next.bitrate = rate; next.lastFrameSize = count; next.inputPrecision = precision
         let nominal = max(1,(rate*count+4*sampleRate)/(8*sampleRate))
         let size = min(1276,maximumBytes,nominal)
         let width = channels == 2 && forcedChannels != 1 ? next.stereoWidth.measure(pcm, frameRate: frequency) : 0
@@ -275,7 +280,7 @@ public struct OpusEncoder: Sendable {
         next.spectralInfo = nil
         if complexity >= analysisComplexity && sampleRate >= 16000 {
             if next.tonality == nil { next.tonality = TonalityAnalysis() }
-            if let info = next.tonality!.analyze(pcm, channels: channels, sampleRate: sampleRate, lsb: precision) {
+            if let info = next.tonality!.analyze(lookahead ?? pcm, channels: channels, sampleRate: sampleRate, lsb: precision,frameSize: count) {
                 musicProbability = previousMode.map { $0 == .celt ? info.maximum : info.minimum } ?? info.music
                 detectedBand = info.bandwidth
                 next.spectralInfo = info.spectrum
@@ -578,7 +583,7 @@ public struct OpusEncoder: Sendable {
         let disablePrediction = predictionDisabled || forceIntra
         let m = 1 << lm, n = geometry.shortSize*m, up = geometry.rate/sampleRate, c = codedChannels ?? channels
         let edges = geometry.edges, bands = firstBand..<end
-        let threshold = 1/Float(1 << lsbDepth)
+        let threshold = 1/Float(1 << (inputPrecision ?? lsbDepth))
         let silent = pcm.allSatisfy { abs($0) <= threshold } && overlap.prefix(c).allSatisfy { $0.allSatisfy { abs($0) <= 32768*threshold } }
         var spectrum = [[Float]](), target = energies, amplitudes = energies
         var time = [[Float]]()
@@ -653,7 +658,8 @@ public struct OpusEncoder: Sendable {
                 let energy = (freq[range].reduce(Float(1e-27)) { $0+$1*$1 }).squareRoot()
                 amplitudes[ch*geometry.bands+i] = energy
                 target[ch*geometry.bands+i] = CELTMath.log2(energy)-CELTFrameDecoder.means[i]
-                for k in range { freq[k] /= energy }
+                let gain = 1/(1e-27+energy)
+                for k in range { freq[k] *= gain }
             }
             spectrum.append(freq)
         }
@@ -671,7 +677,7 @@ public struct OpusEncoder: Sendable {
         }
         let temporal = vbr.measure(target,bands: bands,stride: geometry.bands,channels: c,transient: transient,lm: lm)
         let spectral = CELTSpectralAnalysis(logEnergy: target,longEnergy: longEnergy,previous: energies,
-            geometry: geometry,channels: c,bands: bands,lm: lm,capacity: effectiveBytes,depth: lsbDepth,
+            geometry: geometry,channels: c,bands: bands,lm: lm,capacity: effectiveBytes,depth: inputPrecision ?? lsbDepth,
             transient: transient,vbr: variableBitrate && !constantRate,constrained: constrained,leakage: spectralInfo?.leakage ?? [])
         var distortion: Float = 0
         for ch in 0..<c {

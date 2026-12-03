@@ -55,7 +55,9 @@ cmp Tests/OpusTests/Fixtures/speech-delay.txt "$tmp/speech-delay.txt"
 cmp Tests/OpusTests/Fixtures/encoder-modes.txt "$tmp/encoder-modes.txt"
 "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/silk" -I"$ref/include" -I"$ref/celt" Tests/Reference/tonality.c "$ref/.libs/libopus.a" -lm -o "$tmp/tonality"
 "$tmp/tonality" > "$tmp/tonality.txt"
-python3 - Tests/OpusTests/Fixtures/tonality.txt "$tmp/tonality.txt" <<'PYTHON'
+"$tmp/tonality" --lookahead > "$tmp/tonality-lookahead.txt"
+for name in tonality tonality-lookahead; do
+python3 - "Tests/OpusTests/Fixtures/$name.txt" "$tmp/$name.txt" <<'PYTHON'
 import math
 import sys
 from pathlib import Path
@@ -64,9 +66,10 @@ if len(reference) != len(actual):
     raise SystemExit("Tonality reference frame count differs")
 for i, (left, right) in enumerate(zip(reference, actual)):
     a, b = left.split(), right.split()
-    if len(a) != len(b) or a[:4] != b[:4] or any(not math.isclose(float(x), float(y), abs_tol=5e-5) for x, y in zip(a[4:], b[4:])):
+    if len(a) != len(b) or any(not math.isclose(float(x), float(y), abs_tol=5e-5) for x, y in zip(a, b)):
         raise SystemExit(f"Tonality reference differs at row {i+1}: {left} / {right}")
 PYTHON
+done
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/minimum-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/minimum-packets"
 "$tmp/minimum-packets" > "$tmp/minimum-packets.txt"
 cmp Tests/OpusTests/Fixtures/minimum-packets.txt "$tmp/minimum-packets.txt"
@@ -77,6 +80,10 @@ cmp Tests/OpusTests/Fixtures/lowdelay-cbr.bit "$tmp/lowdelay-cbr.bit"
 cmp Tests/OpusTests/Fixtures/audio-cbr.bit "$tmp/audio-cbr.bit"
 "$ref/opus_demo" -e voip 48000 2 20000 -cbr "$tmp/corpus.pcm" "$tmp/voip-cbr.bit"
 cmp Tests/OpusTests/Fixtures/voip-cbr.bit "$tmp/voip-cbr.bit"
+cat "$tmp/corpus.pcm" "$tmp/corpus.pcm" "$tmp/corpus.pcm" "$tmp/corpus.pcm" > "$tmp/lookahead.pcm"
+"$ref/opus_demo" -e restricted-lowdelay 48000 2 96000 -cbr -delayed-decision "$tmp/lookahead.pcm" "$tmp/expected-lookahead.bit"
+"$swiftbin/opus_demo" -e restricted-lowdelay 48000 2 96000 -cbr -delayed-decision "$tmp/lookahead.pcm" "$tmp/swift-lookahead.bit"
+cmp "$tmp/expected-lookahead.bit" "$tmp/swift-lookahead.bit"
 "${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/packet-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference"
 "${CC:-clang}" -ffp-contract=off -INative/Sources/OpusC/include Tests/Reference/packet-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/port"
 "$tmp/reference" < "$tmp/corpus.bit" > "$tmp/expected"
