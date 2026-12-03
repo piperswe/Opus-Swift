@@ -77,6 +77,42 @@ final class MultistreamEncoderTests: XCTestCase {
         XCTAssertEqual(enc.finalRange,dec.finalRange)
     }
 
+    func testProjectionPacketsAgainstRelease() throws {
+        #if FixedPoint
+        let name = "fixed-projection"
+        #else
+        let name = "projection"
+        #endif
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name,withExtension: "bit",subdirectory: "Fixtures"))
+        let data = try Data(contentsOf: url)
+        var cursor = 0
+        for channels in [4,6,9,11,16,18,25,27,36,38] {
+            for floatInput in [false,true] {
+                var encoder = try ProjectionEncoder(sampleRate: 48000,channels: channels,bitrate: channels*64000)
+                encoder.variableBitrate = true
+                encoder.constrainedVariableBitrate = true
+                var seed: UInt32 = 42
+                for frame in 0..<12 {
+                    let length = (120 << (frame%4))*channels
+                    let pcm = (0..<length).map { _ -> Int16 in
+                        seed = 1664525 &* seed &+ 1013904223
+                        return Int16(truncatingIfNeeded: seed >> 16)
+                    }
+                    let packet = floatInput
+                        ? try encoder.encode(pcm.map { (Float($0)+0.25)/32768 },maximumBytes: 32768)
+                        : try encoder.encode(pcm,maximumBytes: 32768)
+                    let size = data[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
+                    let range = data[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+                    let label = "channels \(channels), float input \(floatInput), frame \(frame)"
+                    XCTAssertEqual(encoder.finalRange,range,label)
+                    XCTAssertEqual(packet,Array(data[cursor+8..<cursor+8+size]),label)
+                    cursor += 8+size
+                }
+            }
+        }
+        XCTAssertEqual(cursor,data.count)
+    }
+
     func testProjectionLayouts() throws {
         for channels in [4,6,9,11,16,18,25,27,36,38] {
             var encoder = try ProjectionEncoder(sampleRate: 48000, channels: channels, bitrate: 32000*channels)

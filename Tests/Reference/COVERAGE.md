@@ -89,6 +89,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `surround-analysis.c` compares the 21-band masking analysis for three through eight channels at all five API rates across nine consecutive packet durations. `surround-packets.c` compares lengths, packet fingerprints and final ranges for 480 CBR and VBR packets in the six surround layouts at 48 kHz across the 2.5, 5, 10 and 20 ms durations. Both arithmetic configurations compare the complete bytes and entropy range of every surround packet through the public C API. The fixed-point fixture also checks all Q10 masking bits at all five sample rates. The Native surround client also copies a running encoder before encoding and resetting the original.
 
+The projection encoder corpus covers all ten family-3 layouts, both PCM entry points, and 2.5, 5, 10 and 20 ms frames. Each arithmetic configuration compares all 240 packets and final entropy ranges against its own release fixture. The C client also runs against the native compatibility exports.
+
 ## Custom modes and fixed-point fixtures
 
 `verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.

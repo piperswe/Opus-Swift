@@ -9,10 +9,16 @@ cmp "Tests/OpusTests/Fixtures/${prefix}surround-analysis.txt" "$tmp/surround-ana
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/surround-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/surround-packets"
 "$tmp/surround-packets" > "$tmp/surround-packets.txt"
 cmp "Tests/OpusTests/Fixtures/${prefix}surround-packets.txt" "$tmp/surround-packets.txt"
+"${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/projection-packets.c "$ref/.libs/libopus.a" -lm -o "$tmp/projection"
+"$tmp/projection" > "$tmp/reference-projection.bit"
+cmp "Tests/OpusTests/Fixtures/${prefix}projection.bit" "$tmp/reference-projection.bit"
 if [[ $# -ge 4 ]]; then
     native=$4
     "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/surround-packets.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-surround"
     "$tmp/surround-packets" --packets > "$tmp/reference-surround.bit"
     "$tmp/swift-surround" --packets > "$tmp/swift-surround.bit"
     cmp "$tmp/reference-surround.bit" "$tmp/swift-surround.bit"
+    "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/projection-packets.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-projection"
+    "$tmp/swift-projection" > "$tmp/swift-projection.bit"
+    cmp "$tmp/reference-projection.bit" "$tmp/swift-projection.bit"
 fi

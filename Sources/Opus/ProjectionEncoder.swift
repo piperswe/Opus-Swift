@@ -71,14 +71,21 @@ public struct ProjectionEncoder: Sendable {
     }
 
     public mutating func encode(_ pcm: [Int16], maximumBytes: Int = .max) throws -> [UInt8] {
-        try encode(pcm.map { Float($0)/32768 }, maximumBytes: maximumBytes)
+        guard pcm.count.isMultiple(of: channels) else { throw OpusError.badArgument }
+        let original = pcm.map { Float($0)/32768 }
+        #if FixedPoint
+        let projected = ProjectionMatrix.mixEncoderInput(pcm,coefficients: mixing,stride: stride,channels: channels)
+        #else
+        let projected = ProjectionMatrix.multiply(original,coefficients: mixing,stride: stride,inputs: channels,outputs: channels)
+        #endif
+        return try encoder.encode(projected,maximumBytes: maximumBytes,precision: 16,analysisPCM: original)
     }
 
     public mutating func encode(_ pcm: [Float], maximumBytes: Int = .max) throws -> [UInt8] {
         guard pcm.count.isMultiple(of: channels) else { throw OpusError.badArgument }
         let projected = ProjectionMatrix.multiply(pcm, coefficients: mixing, stride: stride,
                                                   inputs: channels, outputs: channels)
-        return try encoder.encode(projected, maximumBytes: maximumBytes)
+        return try encoder.encode(projected,maximumBytes: maximumBytes,precision: 24,analysisPCM: pcm)
     }
 }
 

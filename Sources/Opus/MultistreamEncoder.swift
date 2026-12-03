@@ -146,7 +146,7 @@ public struct MultistreamEncoder: Sendable {
         try encode(pcm,maximumBytes: maximumBytes,precision: 24)
     }
 
-    private mutating func encode(_ pcm: [Float], maximumBytes: Int, precision: Int) throws -> [UInt8] {
+    mutating func encode(_ pcm: [Float], maximumBytes: Int, precision: Int, analysisPCM: [Float]? = nil) throws -> [UInt8] {
         let channels = layout.mapping.count, frameSize = pcm.count/channels
         let longHeader = frameSize == sampleRate/10
         let smallest = 2*layout.streams-1 + (longHeader ? layout.streams : 0)
@@ -189,13 +189,19 @@ public struct MultistreamEncoder: Sendable {
             } else if layout.ambisonics {
                 next[stream].forcedMode = .celt
             }
-            var input = [Float]()
+            var input = [Float](), analysisInput = [Float]()
+            if analysisPCM != nil { analysisInput.reserveCapacity(frameSize*width) }
             input.reserveCapacity(frameSize*width)
             for frame in 0..<frameSize {
-                for ch in coded..<coded+width { input.append(pcm[frame*channels+sourceChannels[ch]]) }
+                for ch in coded..<coded+width {
+                    let sample = frame*channels+sourceChannels[ch]
+                    input.append(pcm[sample])
+                    if let analysisPCM { analysisInput.append(analysisPCM[sample]) }
+                }
             }
             var repacketizer = Repacketizer()
-            try repacketizer.append(next[stream].encode(input, maximumBytes: available,precision: min(precision,next[stream].lsbDepth)))
+            try repacketizer.append(next[stream].encode(input, maximumBytes: available,precision: min(precision,next[stream].lsbDepth),
+                                                      analysisPCM: analysisPCM == nil ? nil : analysisInput))
             result += try repacketizer.packet(paddedTo: remaining == 0 && !variableBitrate ? available : nil, selfDelimited: remaining > 0)
             next[stream].surroundEnergy = nil
             coded += width

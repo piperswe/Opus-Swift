@@ -197,15 +197,15 @@ public struct OpusEncoder: Sendable {
         try encode(pcm, maximumBytes: maximumBytes, precision: lsbDepth)
     }
 
-    mutating func encode(_ pcm: [Float], maximumBytes: Int, precision: Int) throws -> [UInt8] {
+    mutating func encode(_ pcm: [Float], maximumBytes: Int, precision: Int, analysisPCM: [Float]? = nil) throws -> [UInt8] {
         if let n = frameDuration.samples(at: sampleRate) {
             guard pcm.count >= n*channels && pcm.count.isMultiple(of: channels) else { throw OpusError.badArgument }
             let window = min(pcm.count,95*(sampleRate/50)*channels)
             guard pcm.prefix(window).allSatisfy(\.isFinite) else { throw OpusError.badArgument }
             return try encodePacket(Array(pcm.prefix(n*channels)), maximumBytes: maximumBytes, precision: precision,
-                                    lookahead: pcm.count > n*channels ? Array(pcm.prefix(window)) : nil)
+                                    lookahead: analysisPCM ?? (pcm.count > n*channels ? Array(pcm.prefix(window)) : nil))
         }
-        return try encodePacket(pcm, maximumBytes: maximumBytes, precision: precision)
+        return try encodePacket(pcm, maximumBytes: maximumBytes, precision: precision, lookahead: analysisPCM)
     }
 
     // A tight output budget can represent the requested duration using empty frames.
@@ -712,7 +712,8 @@ public struct OpusEncoder: Sendable {
         #else
         let threshold = 1/Float(1 << (inputPrecision ?? lsbDepth))
         #endif
-        let silent = overlapPeak <= threshold && pcm.allSatisfy { abs($0) <= threshold }
+        let peak = pcm.reduce(overlapPeak) { max($0,abs($1)) }
+        let silent = peak <= threshold
         overlapPeak = pcm.suffix(c*geometry.window.count/up).reduce(Float.zero) { max($0,abs($1)) }
         var spectrum = [[Float]](), target = energies
         var amplitudes = [CELTBandAmplitude](repeating: 0,count: energies.count)
@@ -720,7 +721,10 @@ public struct OpusEncoder: Sendable {
         for ch in 0..<c {
             var input = overlap[ch]
             for i in 0..<n {
-                let x = i.isMultiple(of: up) ? min(2,max(-2,pcm[(i/up)*c+ch]))*32768 : 0
+                var x = i.isMultiple(of: up) ? pcm[(i/up)*c+ch]*32768 : 0
+                #if !FixedPoint
+                if peak > 65536 { x = min(65536,max(-65536,x)) }
+                #endif
                 input.append(emphasis.analysis(x,geometry: geometry,channel: ch))
             }
             time.append(input)
