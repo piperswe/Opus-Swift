@@ -74,7 +74,7 @@ public struct ProjectionEncoder: Sendable {
         guard pcm.count.isMultiple(of: channels) else { throw OpusError.badArgument }
         let original = pcm.map { Float($0)/32768 }
         #if FixedPoint
-        let projected = ProjectionMatrix.mixEncoderInput(pcm,coefficients: mixing,stride: stride,channels: channels)
+        let projected = ProjectionMatrix.mixEncoderInput(pcm,coefficients: mixing,stride: stride,inputs: channels,outputs: channels)
         #else
         let projected = ProjectionMatrix.multiply(original,coefficients: mixing,stride: stride,inputs: channels,outputs: channels)
         #endif

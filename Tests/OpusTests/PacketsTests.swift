@@ -61,12 +61,22 @@ final class PacketsTests: XCTestCase {
         let expected: [UInt8] = [5,97,2,67,8] + Array("NOT DRED".utf8) + [3,3,6,3,6,64] + Array("DRED".utf8)
         XCTAssertEqual(try PacketExtension.encode(entries), expected)
         XCTAssertEqual(try PacketExtension.encode(entries, paddedTo: 27), [1,1,1,1] + expected)
-        XCTAssertEqual(try PacketExtension.parse(expected[...]), entries.sorted { $0.frame < $1.frame })
+        let padded = try PacketExtension.encode(entries, paddedTo: 32)
+        XCTAssertEqual(padded.count, 32)
+        XCTAssertEqual(try PacketExtension.count(in: padded[...]), 4)
+        XCTAssertEqual(try PacketExtension.parse(padded[...], capacity: 10), entries.sorted { $0.frame < $1.frame })
         XCTAssertEqual(try PacketExtension.encode([], paddedTo: 0), [])
-        XCTAssertThrowsError(try PacketExtension.encode(entries, paddedTo: 4))
-        XCTAssertThrowsError(try PacketExtension.parse(expected[...], capacity: 0))
-        for bad in [item(256,0,""),item(1,0,""),item(33,48,"a"),item(2,0,"abcd")] {
-            XCTAssertThrowsError(try PacketExtension.encode([bad]))
+        XCTAssertThrowsError(try PacketExtension.encode(entries, paddedTo: 4)) {
+            XCTAssertEqual($0 as? OpusError, .bufferTooSmall)
+        }
+        let single = try PacketExtension.encode([item(32,1,"DRED")], paddedTo: 32)
+        XCTAssertThrowsError(try PacketExtension.parse(single[...], capacity: 0)) {
+            XCTAssertEqual($0 as? OpusError, .bufferTooSmall)
+        }
+        for bad in [item(256,0,"a"),item(1,0,"a"),item(33,48,"a"),item(2,0,"abcd")] {
+            XCTAssertThrowsError(try PacketExtension.encode([bad])) {
+                XCTAssertEqual($0 as? OpusError, .badArgument)
+            }
         }
         var bad = expected
         bad[4] = 255
@@ -79,15 +89,17 @@ final class PacketsTests: XCTestCase {
     }
 
     func testRandomExtensionsParse() throws {
-        var rng = SeededRandom()
+        var rng = UpstreamRandom()
+        _ = rng.next() // Printed by test_opus_extensions before its first random packet.
         let full = ProcessInfo.processInfo.environment["OPUS_FULL_TESTS"] == "1"
+        var payload = [UInt8](repeating: 0, count: 200)
         for _ in 0..<(full ? 100_000_000 : 2000) {
             let length = Int(rng.next()%201)
-            let payload = (0..<length).map { _ in UInt8(truncatingIfNeeded: rng.next()) }
+            for i in 0..<length { payload[i] = UInt8(truncatingIfNeeded: rng.next()) }
             let capacity = Int(rng.next()%101)
             var count = 0
             do {
-                try PacketExtension.visit(payload[...]) { item in
+                try PacketExtension.visit(payload.prefix(length)) { item in
                     guard count < capacity else { throw OpusError.bufferTooSmall }
                     guard (0..<48).contains(item.frame), (2...127).contains(item.id),
                           item.data.startIndex >= 0, item.data.endIndex <= length else {

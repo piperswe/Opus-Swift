@@ -98,6 +98,9 @@ final class UpstreamEncoderTests: XCTestCase {
             encoder.variableBitrate = rc < 2
             encoder.constrainedVariableBitrate = rc == 1
             encoder.inBandFEC = rc == 0
+            #if DRED
+            try encoder.setRedundancyDuration(Int(random.next()%101))
+            #endif
             for (index,baseRate) in rates.enumerated() {
                 encoder.forcedMode = index < 3 ? .silk : (index < 7 ? .hybrid : .celt)
                 try encoder.setBitrate(baseRate+Int(random.next())%baseRate)

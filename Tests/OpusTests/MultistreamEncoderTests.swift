@@ -11,11 +11,17 @@ final class MultistreamEncoderTests: XCTestCase {
         let shorts = ProjectionMatrix.multiply(samples, coefficients: coefficients, stride: 4, inputs: 3, outputs: 4)
         let floats = ProjectionMatrix.multiply(samples.map { Float($0) / 32768 }, coefficients: coefficients,
                                                stride: 4, inputs: 3, outputs: 4)
+        #if FixedPoint
+        let fixedInput = ProjectionMatrix.mixEncoderInput(samples, coefficients: coefficients, stride: 4, inputs: 3, outputs: 4)
+        #endif
         for frame in 0..<10 {
             let expected = [samples[3*frame+1], samples[3*frame], 0, samples[3*frame+2]]
             for row in 0..<4 {
                 XCTAssertEqual(Float(shorts[4*frame+row]), Float(expected[row]), accuracy: 1)
                 XCTAssertEqual(floats[4*frame+row]*32768, Float(expected[row]), accuracy: 1)
+                #if FixedPoint
+                XCTAssertEqual(fixedInput[4*frame+row]*32768, Float(expected[row]), accuracy: 1)
+                #endif
             }
         }
     }

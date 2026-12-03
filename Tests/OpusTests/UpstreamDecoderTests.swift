@@ -21,10 +21,18 @@ final class UpstreamDecoderTests: XCTestCase {
         try rates.flatMap { rate in try [1,2].map { try OpusDecoder(sampleRate: rate,channels: $0) } }
     }
 
+    private func varyComplexity(_ decoder: inout OpusDecoder, using random: inout UpstreamRandom) throws {
+        #if DeepPLC
+        try decoder.setComplexity(Int(random.next()%11))
+        #endif
+    }
+
     func testFreshDecoderLossDurationAndReset() throws {
+        var random = UpstreamRandom()
         for var decoder in try decoders() {
             let size = decoder.sampleRate/400
             for _ in 0..<2 {
+                try varyComplexity(&decoder, using: &random)
                 XCTAssertEqual(try decoder.recoverInt16(samples: size),Array(repeating: 0,count: size*decoder.channels))
                 XCTAssertEqual(decoder.lastPacketDuration,size)
                 XCTAssertThrowsError(try decoder.recoverFloat(samples: size+2))
@@ -35,21 +43,27 @@ final class UpstreamDecoderTests: XCTestCase {
     }
 
     func testTwoBytePayloadsAndSixLosses() throws {
-        var states = try decoders()
+        var states = try decoders(), random = UpstreamRandom()
         for mode in 0..<64 {
             let toc = UInt8(mode << 2), header = PacketHeader(toc: toc)
             XCTAssertEqual(header.channels,(mode & 1)+1)
             for j in stride(from: 0,to: 256,by: full ? 1 : 61) {
-                try check([toc,UInt8(j),255],with: &states)
+                try check([toc,UInt8(j),255],with: &states, random: &random)
             }
             for i in states.indices {
                 let duration = header.samplesPerFrame(at: Int32(states[i].sampleRate))
                 for _ in 0..<6 {
+                    try varyComplexity(&states[i], using: &random)
                     let pcm = try states[i].recoverInt16(samples: duration)
                     XCTAssertEqual(pcm.count,duration*states[i].channels)
                     XCTAssertEqual(states[i].lastPacketDuration,duration)
                 }
-                _ = try states[i].recoverInt16(samples: states[i].sampleRate/400)
+                let short = states[i].sampleRate/400
+                if duration != short {
+                    let pcm = try states[i].recoverInt16(samples: short)
+                    XCTAssertEqual(pcm.count, short*states[i].channels)
+                    XCTAssertEqual(states[i].lastPacketDuration, short)
+                }
             }
         }
     }
@@ -72,10 +86,11 @@ final class UpstreamDecoderTests: XCTestCase {
         }
     }
 
-    private func check(_ bytes: [UInt8], with states: inout [OpusDecoder]) throws {
+    private func check(_ bytes: [UInt8], with states: inout [OpusDecoder], random: inout UpstreamRandom) throws {
         let header = PacketHeader(toc: bytes[0])
         var range: UInt32?
         for i in states.indices {
+            try varyComplexity(&states[i], using: &random)
             let samples = try states[i].decodeInt16(bytes)
             let frames = header.samplesPerFrame(at: Int32(states[i].sampleRate))
             if samples.count != frames*states[i].channels || states[i].lastPacketDuration != frames ||
@@ -93,7 +108,7 @@ final class UpstreamDecoderTests: XCTestCase {
         for mode in 0..<64 {
             for size in stride(from: 2+skip,to: 1275,by: full ? 4 : 317) {
                 let body = (0..<size).map { _ in UInt8(truncatingIfNeeded: random.next()) }
-                try check([UInt8(mode << 2)]+body,with: &states)
+                try check([UInt8(mode << 2)]+body,with: &states, random: &random)
             }
         }
     }
@@ -120,11 +135,12 @@ final class UpstreamDecoderTests: XCTestCase {
             XCTAssertEqual(try backup.recoverInt16(samples: duration,from: bytes).count,duration)
             backup = states[0]
             XCTAssertEqual(try backup.recoverInt16(samples: 5760).count,5760)
-            try check(bytes,with: &states)
+            try check(bytes,with: &states, random: &rng)
         }
         var state = states[Int(rng.next()%4)]
         for mode in sequence.prefix(full ? 4096 : 16) {
             for _ in 0..<10 {
+                try varyComplexity(&state, using: &rng)
                 let payload = (0..<packetLength).map { _ in UInt8(truncatingIfNeeded: rng.next() | rng.next()) }
                 _ = try state.decodeFloat([UInt8(mode << 2)]+payload)
             }

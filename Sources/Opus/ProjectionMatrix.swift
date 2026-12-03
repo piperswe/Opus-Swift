@@ -19,15 +19,16 @@ enum ProjectionMatrix {
     #if FixedPoint
     // The input matrix discards eight product bits before summing. Its final
     // conversion to opus_int16 wraps when the mixed signal exceeds full scale.
-    static func mixEncoderInput(_ pcm: [Int16], coefficients: [Int16], stride: Int, channels: Int) -> [Float] {
-        var result = [Float](repeating: 0,count: pcm.count)
-        for start in Swift.stride(from: 0,to: pcm.count,by: channels) {
-            for row in 0..<channels {
+    static func mixEncoderInput(_ pcm: [Int16], coefficients: [Int16], stride: Int, inputs: Int, outputs: Int) -> [Float] {
+        let frames = pcm.count / inputs
+        var result = [Float](repeating: 0, count: frames * outputs)
+        for frame in 0..<frames {
+            for row in 0..<outputs {
                 var sum = 0
-                for column in 0..<channels {
-                    sum += (Int(coefficients[column*stride+row])*Int(pcm[start+column])) >> 8
+                for column in 0..<inputs {
+                    sum += (Int(coefficients[column*stride+row])*Int(pcm[frame*inputs+column])) >> 8
                 }
-                result[start+row] = Float(Int16(truncatingIfNeeded: (sum+64) >> 7))/32768
+                result[frame*outputs+row] = Float(Int16(truncatingIfNeeded: (sum+64) >> 7))/32768
             }
         }
         return result
