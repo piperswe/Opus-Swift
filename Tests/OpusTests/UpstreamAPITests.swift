@@ -148,6 +148,18 @@ final class UpstreamAPITests: XCTestCase {
         }
         XCTAssertEqual(try decoder.decodeFloat(packet).count,1920)
         XCTAssertEqual(decoder.lastPacketDuration,960)
+        let twoFrames: [UInt8] = [packet[0] | 1, 0, 0, 0, 0]
+        let range = decoder.finalRange
+        XCTAssertThrowsError(try decoder.recoverFloat(samples: 0, from: twoFrames)) {
+            XCTAssertEqual($0 as? OpusError, .badArgument)
+        }
+        XCTAssertThrowsError(try decoder.recoverInt16(samples: 960, from: twoFrames)) {
+            XCTAssertEqual($0 as? OpusError, .bufferTooSmall)
+        }
+        XCTAssertEqual(decoder.finalRange, range)
+        XCTAssertEqual(decoder.lastPacketDuration, 960)
+        var recovery = decoder
+        XCTAssertEqual(try recovery.recoverFloat(samples: 1920, from: twoFrames).count, 3840)
         XCTAssertThrowsError(try decoder.decodeInt16([255,49]+Array(repeating: 0,count: 49))) {
             XCTAssertEqual($0 as? OpusError,.invalidPacket)
         }

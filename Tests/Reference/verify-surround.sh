@@ -26,6 +26,11 @@ cmp "Tests/OpusTests/Fixtures/${prefix}surround-packets.txt" "$tmp/surround-pack
 cmp "Tests/OpusTests/Fixtures/${prefix}projection.bit" "$tmp/reference-projection.bit"
 if [[ $# -ge 4 ]]; then
     native=$4
+    "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/multistream-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/ref-multistream"
+    "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/multistream-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-multistream"
+    "$tmp/ref-multistream" < "$ref/../corpus.bit" > "$tmp/ref-ms"
+    "$tmp/swift-multistream" < "$ref/../corpus.bit" > "$tmp/swift-ms"
+    cmp "$tmp/ref-ms" "$tmp/swift-ms"
     "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/surround-packets.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-surround"
     "$tmp/surround-packets" --packets > "$tmp/reference-surround.bit"
     "$tmp/swift-surround" --packets > "$tmp/swift-surround.bit"

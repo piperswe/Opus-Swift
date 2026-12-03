@@ -46,11 +46,12 @@ public struct MultistreamDecoder: Sendable {
 
     private mutating func decode<Sample: Numeric>(_ bytes: [UInt8]?, recoverySamples: Int? = nil, capacity: Int = .max,
         using operation: (inout OpusDecoder, OpusPacket?) throws -> [Sample]) throws -> [Sample] {
+        if let recoverySamples, recoverySamples <= 0 { throw OpusError.badArgument }
         var remaining = (bytes ?? [])[...], packets = [OpusPacket?](), frameCount = 0
         for s in decoders.indices {
             if bytes == nil {
-                guard let recoverySamples else { throw OpusError.badArgument }
-                frameCount = recoverySamples; packets.append(nil); continue
+                packets.append(nil)
+                continue
             }
             let packet = try OpusPacket(remaining,selfDelimited: s+1 < streams)
             let count = packet.frames.count * packet.header.samplesPerFrame(at: Int32(sampleRate))
@@ -59,7 +60,11 @@ public struct MultistreamDecoder: Sendable {
             packets.append(packet)
             remaining = remaining.dropFirst(packet.byteCount)
         }
-        if let recoverySamples { frameCount = recoverySamples }
+        if let recoverySamples {
+            guard frameCount <= recoverySamples else { throw OpusError.bufferTooSmall }
+            try checkDuration(recoverySamples)
+            frameCount = recoverySamples
+        }
         guard channels*frameCount <= capacity else { throw OpusError.bufferTooSmall }
         var next = decoders, output = [Sample](repeating: 0,count: channels*frameCount)
         var firstChannel = 0
@@ -94,20 +99,18 @@ public struct MultistreamDecoder: Sendable {
         return pcm.count/channels
     }
     private func checkDuration(_ samples: Int) throws {
-        guard samples > 0, samples <= sampleRate*120/1000, samples.isMultiple(of: sampleRate/400) else {
+        guard samples <= sampleRate*120/1000, samples.isMultiple(of: sampleRate/400) else {
             throw OpusError.badArgument
         }
     }
 
     public mutating func recoverFloat(samples: Int, from packet: [UInt8]? = nil) throws -> [Float] {
-        try checkDuration(samples)
         return try decode(packet,recoverySamples: samples) { decoder, parsed in
             try decoder.recoverFloat(samples: samples,from: parsed)
         }
     }
 
     public mutating func recoverInt16(samples: Int, from packet: [UInt8]? = nil) throws -> [Int16] {
-        try checkDuration(samples)
         return try decode(packet,recoverySamples: samples) { decoder, parsed in
             let pcm = try decoder.recoverFloat(samples: samples,from: parsed)
             return pcm.map { Int16(clamping: Int((max(-1,min(1,$0))*32768).rounded(.toNearestOrEven))) }

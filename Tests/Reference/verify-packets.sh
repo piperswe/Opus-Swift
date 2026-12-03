@@ -127,16 +127,13 @@ done
 "$tmp/swift-dtx" > "$tmp/swift-dtx.bin"
 cmp Tests/OpusTests/Fixtures/dtx.bin "$tmp/ref-dtx.bin"
 cmp "$tmp/ref-dtx.bin" "$tmp/swift-dtx.bin"
-for client in encoder multistream surround; do
+for client in encoder surround; do
     "${CC:-clang}" -I"$ref/include" "Tests/Reference/$client-client.c" "$ref/.libs/libopus.a" -lm -o "$tmp/ref-$client"
     "${CC:-clang}" -I"$ref/include" "Tests/Reference/$client-client.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-$client"
 done
 "$tmp/ref-surround" > "$tmp/ref-matrices"
 "$tmp/swift-surround" > "$tmp/swift-matrices"
 cmp "$tmp/ref-matrices" "$tmp/swift-matrices"
-"$tmp/ref-multistream" < "$tmp/corpus.bit" > "$tmp/ref-ms"
-"$tmp/swift-multistream" < "$tmp/corpus.bit" > "$tmp/swift-ms"
-cmp "$tmp/ref-ms" "$tmp/swift-ms"
 for impl in ref swift; do
     "$tmp/$impl-encoder" --speech < "$tmp/corpus.pcm" > "$tmp/$impl-speech-copy.bit"
     "$tmp/$impl-encoder" < "$tmp/corpus.pcm" > "$tmp/$impl.bit"

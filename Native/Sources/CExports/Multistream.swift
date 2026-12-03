@@ -54,7 +54,10 @@ private func multistreamDecode<T>(_ words: UnsafeMutablePointer<UInt32>?,_ data:
         let bytes = data.flatMap { length > 0 ? Array(UnsafeBufferPointer(start: $0,count: Int(length))) : nil }
         let pcm: [T]
         if let bytes, fec == 0 { pcm = try decode(&decoder,bytes) }
-        else { pcm = try recover(&decoder,Int(frames),bytes) }
+        else {
+            let samples = min(Int(frames), decoder.sampleRate * 120 / 1000)
+            pcm = try recover(&decoder,samples,bytes)
+        }
         let count = pcm.count/decoder.channels
         guard count <= Int(frames) else { throw OpusError.bufferTooSmall }
         output.update(from: pcm,count: pcm.count)

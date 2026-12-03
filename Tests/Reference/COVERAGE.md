@@ -82,6 +82,8 @@ Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`
 | `test_random_extensions_parse`, `test_opus_repacketizer_out_range_impl` | `testRandomExtensionsParse`, `testExtensionOutputRange` |
 | `fuzz_encoder_settings`, `run_test1` with DRED | `testChangingEncoderSettings` varies redundancy duration and checks recovered data. The forced-mode phase of `testEncoderModeRateAndFrameSizeSequence` also changes redundancy duration for each rate-control mode. |
 
+`multistream-client.c` copies a live multistream decoder and projection decoder at each API rate and frees the original allocations. On the copies, it checks the error codes for undersized FEC buffers and fractional frame durations. For PLC and FEC, a buffer larger than 120 ms returns 120 ms and leaves the following sample untouched. Both arithmetic configurations compile the client against the original headers and run it against C and Swift.
+
 For seed 42 the default decoder selects modes 16 and 4 on decoder 3. Its two mode-pair loops use packets of 111 and 167 bytes. With DeepPLC the reference selects modes 24 and 8 on decoder 5 and uses 110- and 62-byte packets. Full Swift tests assert these choices and the two upstream final-range checksums.
 
 The seed-42 `TEST_OPUS_NOFUZZ=1` encoder program reaches random-generator states (Rz, Rw) `1aa9a74a 42b162d7` after generating music, `329ff32d 344190fd` after forced modes, `2b231bbe 0ec7f739` after dual mono, and `44b222c9 03bcf0de` after 9,616 frame-size changes. The macOS default and DRED-enabled scalar references give the same checkpoints. Full Swift tests check them while exercising loss, FEC, resets, padding and all ten decoder instances.
