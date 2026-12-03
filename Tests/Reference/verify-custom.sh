@@ -12,3 +12,6 @@ for version in original swift; do
     "${CC:-clang}" -O2 -DCUSTOM_MODES -I"$ref/include" "$root/Tests/Reference/custom-client.c" "${link[@]}" -o "$tmp/$version"
 done
 python3 "$root/Tests/Reference/compare-custom.py" "$tmp/original" "$tmp/swift"
+if [[ $# -ge 3 ]]; then
+    python3 "$root/Tests/Reference/check-custom-demo.py" "$ref/opus_custom_demo" "$3/opus_custom_demo"
+fi

@@ -1285,6 +1285,8 @@ extension OpusEncoder {
     init(custom geometry: CELTGeometry, channels: Int) throws {
         guard (1...2).contains(channels) else { throw OpusError.badArgument }
         self.geometry = geometry
+        complexity = 5
+        constrainedVariableBitrate = true
         sampleRate = geometry.rate; self.channels = channels; bitrate = 64000
         application = .restrictedLowDelay; rateControl = .bitsPerSecond(bitrate); inputHistory = []
         energyError = .init(repeating: 0,count: 2*geometry.bands)
