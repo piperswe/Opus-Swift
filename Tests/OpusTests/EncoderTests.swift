@@ -3,6 +3,39 @@ import XCTest
 @testable import Opus
 
 final class EncoderTests: XCTestCase {
+    func testMinimumPacketSizesAgainstUpstream() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "minimum-packets",withExtension: "txt",subdirectory: "Fixtures"))
+        let lines = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(lines.count,20)
+        for line in lines {
+            let fields = line.split(separator: " ")
+            let rate = try XCTUnwrap(Int(fields[0])), ch = try XCTUnwrap(Int(fields[1]))
+            var hash: UInt32 = 2166136261
+            for units in [1,2,4,8,16,24,32,40,48] {
+                let n = rate/400*units
+                for capacity in 1...2 {
+                    var encoder = try OpusEncoder(sampleRate: rate,channels: ch,application: .audio)
+                    encoder.variableBitrate = fields[2] == "1"
+                    let pcm = [Int16](repeating: 0,count: ch*n)
+                    if capacity == 1 && units == 40 {
+                        XCTAssertThrowsError(try encoder.encode(pcm,maximumBytes: capacity)) {
+                            XCTAssertEqual($0 as? OpusError,.bufferTooSmall)
+                        }
+                        hash = (hash ^ UInt32(bitPattern: OpusError.bufferTooSmall.rawValue)) &* 16777619
+                        continue
+                    }
+                    let bytes = try encoder.encode(pcm,maximumBytes: capacity)
+                    XCTAssertEqual(encoder.finalRange,0)
+                    let packet = try OpusPacket(bytes)
+                    let duration = packet.frames.count*packet.header.samplesPerFrame(at: Int32(rate))
+                    XCTAssertEqual(duration,n)
+                    for value in [UInt8(bytes.count)]+bytes { hash = (hash ^ UInt32(value)) &* 16777619 }
+                }
+            }
+            XCTAssertEqual(hash,UInt32(fields[3],radix: 16))
+        }
+    }
+
     func testLowDelayPacketsAcrossRatesAndFrameSizes() throws {
         for rate in [8000,12000,16000,24000,48000] {
             for channels in 1...2 {

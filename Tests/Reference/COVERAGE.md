@@ -53,6 +53,8 @@ The separate encoder regression cases in `tests/opus_encode_regressions.c` still
 * `encoder-parity.py C_OPUS_DEMO SWIFT_OPUS_DEMO CORPUS_PCM` checks the encoded bytes and ranges independently of decoding. A mismatch reports the frame, settings, byte offset, sizes and both ranges.
 * `apple-simulators.sh` builds the Swift library for the iOS, tvOS, watchOS and visionOS simulators. `downstream.sh` builds and runs a fresh SwiftPM consumer.
 
+`minimum-packets.c` verifies exact bytes, return codes and final entropy ranges for output capacities of one and two bytes. `testMinimumPacketSizesAgainstUpstream` covers 360 combinations of sample rate, duration, channel count and rate control.
+
 ## Custom modes and fixed-point fixtures
 
 `verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.

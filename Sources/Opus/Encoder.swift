@@ -54,6 +54,7 @@ public struct OpusEncoder: Sendable {
         guard (8...24).contains(bits) else { throw OpusError.badArgument }
         lsbDepth = bits
     }
+    private var lastCodedHeader: PacketHeader?
     private var lastFrameSize = 0
 
     public mutating func setApplication(_ value: OpusApplication) throws {
@@ -133,7 +134,7 @@ public struct OpusEncoder: Sendable {
         energies = .init(repeating: 0,count: 42)
         overlap = .init(repeating: .init(repeating: 0,count: 120),count: 2)
         energyError = .init(repeating: 0,count: energies.count); delayedIntra = 1; allocationHistory = EncoderAllocation()
-        lastFrameSize = 0; quietDuration = 0; bandwidth = .full
+        lastFrameSize = 0; lastCodedHeader = nil; quietDuration = 0; bandwidth = .full
         averageEnergy = 0; prefilter = CELTPrefilter()
         speech = SILKFrameEncoder()
         delay = .init(repeating: 0,count: delay.count)
@@ -155,8 +156,56 @@ public struct OpusEncoder: Sendable {
         return try encodePacket(pcm,maximumBytes: maximumBytes)
     }
 
+    // A tight output budget can represent the requested duration using empty frames.
+    private func lossPacket(frames: Int, capacity: Int, cbrBytes: Int) throws -> [UInt8] {
+        var frequency = sampleRate/frames, code = 0, blocks = 0
+        var mode = lastCodedHeader?.mode ?? .hybrid
+        let channels = lastCodedHeader?.channels ?? self.channels
+        var band = lastCodedHeader?.bandwidth ?? .full
+        if frequency > 100 { mode = .celt }
+        if frequency == 25 && mode != .silk { frequency = 50; code = 1 }
+        if frequency <= 16 {
+            if capacity == 1 || (mode == .silk && frequency != 10) {
+                mode = .silk
+                code = frequency <= 12 ? 1 : 0
+                frequency = frequency == 12 ? 25 : 16
+            } else {
+                blocks = 50/frequency; frequency = 50; code = 3
+            }
+        }
+        var level = 0
+        while frequency < 400 { frequency *= 2; level += 1 }
+        let base: Int
+        switch mode {
+        case .silk:
+            band = OpusBandwidth(rawValue: min(band.rawValue,OpusBandwidth.wide.rawValue))!
+            base = Int(band.rawValue-OpusBandwidth.narrow.rawValue)*32+(level-2)*8
+        case .hybrid:
+            base = 96+(band == .full ? 16 : 0)+(level-2)*8
+        case .celt:
+            base = 128+32*max(0,Int(band.rawValue-OpusBandwidth.medium.rawValue))+8*level
+        }
+        var data = [UInt8(base+(channels-1)*4+code)]
+        if code == 3 { data.append(UInt8(blocks)) }
+        return variableBitrate ? data : try OpusPacket.pad(data,to: max(data.count,cbrBytes))
+    }
+
     private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int) throws -> [UInt8] {
         let count = pcm.count/channels
+        let valid = [1,2,4,8,16,24,32,40,48].contains(count/(sampleRate/400))
+        guard maximumBytes > 0, valid, count.isMultiple(of: sampleRate/400), pcm.count == count*channels,
+              pcm.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
+        if count == sampleRate/10 && maximumBytes == 1 { throw OpusError.bufferTooSmall }
+        let frequency = sampleRate/count, frequency12 = 12*sampleRate/count
+        let rate = effectiveBitrate(frames: count,bytes: maximumBytes)
+        let cbrBytes = min(1276,maximumBytes,(12*rate/8+frequency12/2)/frequency12)
+        let effective = variableBitrate ? rate : cbrBytes*frequency12*8/12
+        let budget = variableBitrate ? min(1276,maximumBytes) : max(1,cbrBytes)
+        if budget < 3 || effective < 24*frequency || (frequency < 50 && (budget*frequency < 300 || effective < 2400)) {
+            let packet = try lossPacket(frames: count,capacity: maximumBytes,cbrBytes: cbrBytes)
+            finalRange = 0
+            return packet
+        }
         if count > sampleRate/50 {
             let unit = sampleRate/50, blocks = count/unit
             guard [2,3,4,5,6].contains(blocks), count == unit*blocks, pcm.count == count*channels else { throw OpusError.badArgument }
@@ -178,10 +227,8 @@ public struct OpusEncoder: Sendable {
             return packet
         }
         let sizes = [sampleRate/400,sampleRate/200,sampleRate/100,sampleRate/50]
-        guard let lm = sizes.firstIndex(of: count), pcm.count == channels*count, maximumBytes > 0,
-              pcm.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
+        guard let lm = sizes.firstIndex(of: count) else { throw OpusError.badArgument }
         var next = self
-        let rate = effectiveBitrate(frames: count, bytes: maximumBytes)
         next.bitrate = rate; next.lastFrameSize = count
         let nominal = max(1,(rate*count+4*sampleRate)/(8*sampleRate))
         var targetBytes = nominal
@@ -211,6 +258,7 @@ public struct OpusEncoder: Sendable {
                                          active: pcm.contains { abs($0) > 1/32768 })
             let audioBytes = max(1,size-plan.bytes)
             let audio = try next.encodeAudio(samples,lm: lm,size: audioBytes)
+            next.lastCodedHeader = PacketHeader(toc: audio[0])
             if suppress { next.finalRange = 0; self = next; return [audio[0]&0xfc] }
             var rp = Repacketizer()
             try rp.append(audio)
@@ -224,6 +272,7 @@ public struct OpusEncoder: Sendable {
         }
         #endif
         let packet = try next.encodeAudio(samples,lm: lm,size: size)
+        next.lastCodedHeader = PacketHeader(toc: packet[0])
         if suppress { next.finalRange = 0; self = next; return [packet[0]&0xfc] }
         self = next
         return packet
@@ -534,9 +583,9 @@ extension OpusEncoder {
 
     @_spi(CCompatibility) public static var storageWords: Int {
         #if DRED
-        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
+        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+3)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
         #else
-        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
+        return (2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+3)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
         #endif
     }
 
@@ -556,7 +605,7 @@ extension OpusEncoder {
         data.append(delayedIntra.bitPattern)
         for a in [energyError,energies,overlap[0],overlap[1],emphasis] { data += a.map(\.bitPattern) }
         data += prefilter.archive()
-        data += [UInt32(speech.internalRate),UInt32(speech.inputChannels)]
+        data += [UInt32(speech.internalRate),UInt32(speech.inputChannels),UInt32(lastCodedHeader.map { Int($0.toc)+1 } ?? 0)]
         for sampler in speech.resamplers { data += sampler.encoderState() }
         for detector in speech.activity { data += detector.state() }
         data += speech.memory.flatMap { $0 }.map(\.bitPattern)
@@ -606,7 +655,9 @@ extension OpusEncoder {
         }
         energyError = floats(42); energies = floats(42); overlap = [floats(120),floats(120)]; emphasis = floats(2)
         prefilter = CELTPrefilter(words+cursor); cursor += CELTPrefilter.storageWords
-        speech.internalRate = Int(words[cursor]); speech.inputChannels = Int(words[cursor+1]); cursor += 2
+        speech.internalRate = Int(words[cursor]); speech.inputChannels = Int(words[cursor+1])
+        lastCodedHeader = words[cursor+2] == 0 ? nil : PacketHeader(toc: UInt8(words[cursor+2]-1))
+        cursor += 3
         for channel in speech.resamplers.indices {
             speech.resamplers[channel].restoreEncoderState(words+cursor)
             cursor += SILKResampler.encoderStorageWords
