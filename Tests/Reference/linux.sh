@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Inside the pinned x86-64 Swift container. The checkout can be mounted read-only.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/../.." && pwd)
+source_root=$(cd "$(dirname "$0")/../.." && pwd)
 archive=${1:?usage: linux.sh OPUS_TARBALL VECTOR_DIRECTORY}
 vectors=${2:?missing RFC 8251 vector directory}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# Swift Foundation copies resource bundles during the build. Keep both ends
+# of those copies on the Linux filesystem when the checkout is a Docker mount.
+root="$work/package"
+mkdir "$root"
+tar -C "$source_root" --exclude=.build --exclude=.swiftpm -cf - Package.swift Sources Native Tests | tar -C "$root" -xf -
 cd "$root"
 swift --version
 test "$(uname -m)" = x86_64
