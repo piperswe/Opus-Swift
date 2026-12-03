@@ -1,0 +1,41 @@
+Tests/Reference/speech-delay.c
+  s_321ba37b581bb5::t_c82ed38beeb9bf 1-56
+Tests/OpusTests/Fixtures/speech-delay.txt
+  s_321ba37b581bb5::t_c82ed38beeb9bf 1-10
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_e2063acd6d1667 745,747,749,779-784,858-865
+Sources/Opus/SILK/AnalysisBuffer.swift
+  s_321ba37b581bb5::t_188b022e06ac8f 1-32
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_6a2eefe7c8635f 7-9,55,73,75,100-106,110-115,139-144,146,162,164,171-173,181,194,203,205,207
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_347ab9e65d6452 161-200
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_7b9b9d899b7f9e 30-32
+Tests/Reference/COVERAGE.md
+  s_e1de56d4dc1c70::t_1037125bdb069a 90-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d945c5e9fc7f480c2a023ffa41c30fa51a2ad71d",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_e1de56d4dc1c70": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a26-0581-7201-9d5b-f955cf4c3713",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
