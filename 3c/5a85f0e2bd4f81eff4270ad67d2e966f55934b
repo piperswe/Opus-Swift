@@ -1,0 +1,33 @@
+Sources/repacketizer_demo/main.swift
+  s_321ba37b581bb5::t_66e1e2d11d156d 1,4-8,10-15,20-25,27-30,32,34,36-40,42-47,49,51,53-60,62,64-77,83-84
+Tests/Reference/check-repacketizer.py
+  s_321ba37b581bb5::t_ba207d57ea480f 1-34
+Tests/Reference/COVERAGE.md
+  s_0629d1fc93e749::t_564d008ce53573 40
+Tests/Reference/verify-packets.sh
+  s_0629d1fc93e749::t_94fb009f013ca6 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3c5a85f0e2bd4f81eff4270ad67d2e966f55934b",
+  "prompts": {},
+  "sessions": {
+    "s_0629d1fc93e749": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c68-3ffd-7310-ba16-ef0d352c20e3",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
