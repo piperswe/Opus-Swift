@@ -1,0 +1,35 @@
+Tests/Reference/corpus.c
+  s_321ba37b581bb5::t_88084a23dec330 6,15-16,30-31
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_27af88d438038c 90
+Tests/Reference/build.sh
+  s_321ba37b581bb5::t_88084a23dec330 21-23
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_88084a23dec330 58-64
+Tests/Reference/linux.sh
+  s_321ba37b581bb5::t_88084a23dec330 32,34
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_27af88d438038c 20-22
+Tests/OpusTests/DecoderTests.swift
+  s_321ba37b581bb5::t_27af88d438038c 35-46
+Tests/Reference/cross-decode.sh
+  s_321ba37b581bb5::t_27af88d438038c 1-19
+Tests/Reference/linux-x86_64.sha256
+  s_321ba37b581bb5::t_613429df172168 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b14ba420de964c828da124e2206361e3e4dc5653",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
