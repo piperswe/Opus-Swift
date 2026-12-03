@@ -1,0 +1,24 @@
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_1614b7cea0b702 39,41,44,51
+Sources/Opus/MultistreamEncoder.swift
+  s_321ba37b581bb5::t_1614b7cea0b702 50
+  s_321ba37b581bb5::t_ee620b75c86e16 195-208
+Tests/OpusTests/UpstreamEncoderTests.swift
+  s_321ba37b581bb5::t_d052fb13ab00e0 78-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f58a8b19c7f194e22a9d277f0b0feb25a644f249",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
