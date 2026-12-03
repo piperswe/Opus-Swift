@@ -88,7 +88,12 @@ final class DREDTests: XCTestCase {
                 XCTAssertEqual(encoder.redundancyDuration, 0)
             }
             if frame == 18 || frame == 29 || frame == 56 { try encoder.setRedundancyDuration(20) }
-            let pcm = (0..<320).map { Int16(((frame * 320 + $0) % 111 - 55) * 243) }
+            let firstSample = frame * 320
+            var pcm = [Int16](repeating: 0, count: 320)
+            for i in pcm.indices {
+                let phase = (firstSample + i) % 111
+                pcm[i] = Int16((phase - 55) * 243)
+            }
             let packet = try encoder.encode(pcm)
             guard cursor+8 <= reference.count else { return XCTFail("Missing reference frame \(frame)") }
             let length = reference[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }

@@ -64,6 +64,9 @@ jobs:
             Tests/Reference/verify-packets.sh "$ref" "$bin" "$native"
             python3 Tests/Reference/check-vectors.py "$bin/opus_demo" "$ref/opus_compare" "$RUNNER_TEMP/opus_newvectors"
           fi
+      - name: Run the floating-point neural feature tests on Linux
+        if: matrix.arithmetic == 'floating'
+        run: swift test -c release --traits DRED,OSCE,CustomModes,LossGen
 
   apple:
     name: Apple release tests and simulators
