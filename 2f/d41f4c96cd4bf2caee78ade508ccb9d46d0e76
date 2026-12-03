@@ -1,0 +1,372 @@
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_295b19cde2e61f 1-14
+Sources/Opus/SoftClip.swift
+  s_321ba37b581bb5::t_8f03536495fff7 1-68,73
+  s_321ba37b581bb5::t_e9b6e81cebbc9a 69-72
+Tests/Reference/compare-tools.py
+  s_321ba37b581bb5::t_97277462161f89 1-44,48-49,71-72
+  s_321ba37b581bb5::t_109e3b9b89c3cd 45-47,50-70,73-82
+Sources/OpusDeepPLCWeights/Weights.swift
+  s_321ba37b581bb5::t_8059dbb69cf379 1-10
+Sources/Opus/MultistreamDecoder.swift
+  s_321ba37b581bb5::t_e3ef05f203de7f 124-138
+  s_321ba37b581bb5::t_7a9d32f066e71e 18,23,27,43,55,58,62,66,70-71,77-78,85-86,88,106-107,113,117,121,139-169
+  s_321ba37b581bb5::t_2df50b999bd479 1-17,19-22,24-26,28-42,44-54,56-57,59-61,63-65,67-69,72-76,79-84,87,89-105,108-112,114-116,118-120,122-123
+Sources/OpusNeural/Neural.swift
+  s_321ba37b581bb5::t_a49b6fdc412551 1-33,37-158
+  s_321ba37b581bb5::t_ccb777e2a4f489 34-36
+Sources/Opus/MultistreamEncoder.swift
+  s_321ba37b581bb5::t_6d5bcead8e3324 86,161-164,166-175,182-185,187-194
+  s_321ba37b581bb5::t_3bdb4b1af94704 1-67,70-71,74,76-82,92-105,107-130,132-133,138-144,147-153,155-160,180
+  s_321ba37b581bb5::t_a228121c07fb26 69,72,83-84,131
+  s_321ba37b581bb5::t_03c808d95b7be2 68,73,75,85,87-91,106,134-137,145-146,154,165,176-179,181,186
+Tests/Reference/verify.sh
+  s_321ba37b581bb5::t_295b19cde2e61f 36-39
+  s_321ba37b581bb5::t_9c0b2bf2601949 1-26,28-31,41-45,47,49
+  s_321ba37b581bb5::t_83e494a589c634 27,32-35,40,46,48,50
+Sources/Opus/CELT/Prefilter.swift
+  s_321ba37b581bb5::t_92366dc27ebab6 1-94
+Sources/Opus/Packet.swift
+  s_321ba37b581bb5::t_dea591128bcc01 1-143,145,147-150
+  s_321ba37b581bb5::t_60086e238cf281 144,146
+Sources/Opus/SILK/PulseCosts.swift
+  s_321ba37b581bb5::t_91f923fdcf57d3 1-17
+Sources/Opus/OSCE/Enhancement.swift
+  s_321ba37b581bb5::t_c67d13655f03be 1-7,10-71,78-149
+  s_321ba37b581bb5::t_75b9fd22f181aa 8-9,72-77
+.gitignore
+  s_321ba37b581bb5::t_dea591128bcc01 1-3
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_9c0b2bf2601949 1-11,13-27,42-52
+  s_321ba37b581bb5::t_123ca41eac0f8d 12,28-40,53-61
+  s_321ba37b581bb5::t_6a1e68dcba3859 41,62-63
+Sources/Opus/ProjectionMatrices.swift
+  s_321ba37b581bb5::t_3bdb4b1af94704 1-362
+Tests/OpusTests/MultistreamEncoderTests.swift
+  s_321ba37b581bb5::t_a228121c07fb26 38-39,42,44-79,91,93
+  s_321ba37b581bb5::t_e3ef05f203de7f 2-22
+  s_321ba37b581bb5::t_7a5e459896f122 1,23-37,40-41,43,80-90,92,94
+LICENSE
+  s_321ba37b581bb5::t_dea591128bcc01 1-44
+Sources/Opus/ProjectionEncoder.swift
+  s_321ba37b581bb5::t_e3ef05f203de7f 67-68
+  s_321ba37b581bb5::t_3bdb4b1af94704 1-15,17-45,47-48,58-66,69-71
+  s_321ba37b581bb5::t_6d5bcead8e3324 52,56,72-80
+  s_321ba37b581bb5::t_b2f45b14ab937b 16,46,49-51,53-55,57
+Sources/Opus/CELT/FrameDecoder.swift
+  s_321ba37b581bb5::t_b1a1a3d5f588f6 19,34-73,81,96-108,141-265,272,288-297,303-307,341-342,350,356,365,367,378,381,384-385,390-391
+  s_321ba37b581bb5::t_e2332aa73c84ef 15-16,24-30,76-80,82-89,118-119,127,131,270,275-276,280,282,298-300,308-330,336,340,343-349,351-355,357-364,366,368-376,379-380,382-383,386-389,392-398
+  s_321ba37b581bb5::t_517a956a4b04b0 8
+  s_321ba37b581bb5::t_92366dc27ebab6 4
+  s_321ba37b581bb5::t_cecf81d5ed47e5 1-3,5-7,9-14,17-18,20-23,31-33,74-75,90-95,109-117,120-126,128-130,132-140,266-269,271,273-274,277-279,281,283-287,301-302,331-335,337-339,377
+Tests/OpusTests/DREDTests.swift
+  s_321ba37b581bb5::t_083d486bb2eba2 1-85
+Sources/Opus/CELT/Laplace.swift
+  s_321ba37b581bb5::t_22bbf4679e2496 1-2,4-18,20-48,50-63
+  s_321ba37b581bb5::t_7f736c5891252a 3,19,49
+Sources/Opus/SILK/Tables.swift
+  s_321ba37b581bb5::t_e304454303715c 1-432
+Tests/Reference/multistream-client.c
+  s_321ba37b581bb5::t_37a9ba9bb7b3af 1-50
+Tests/OpusTests/PacketsTests.swift
+  s_321ba37b581bb5::t_7834a3666ad5fd 1-135
+Package.swift
+  s_321ba37b581bb5::t_8be20b11d8f280 21-23
+  s_321ba37b581bb5::t_dea591128bcc01 1-5,7-8,15-17,25,45-46,48-49
+  s_321ba37b581bb5::t_6c996404aaf719 6
+  s_321ba37b581bb5::t_c2a11d8e3e575e 14
+  s_321ba37b581bb5::t_a49b6fdc412551 9-12,18,24,26-42
+  s_321ba37b581bb5::t_541b67f1a9e6ba 13,19-20,43-44,47
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_97277462161f89 1-16,18,21-23,59,67
+  s_321ba37b581bb5::t_8cb6a5c68f43f2 17,19-20,24-30
+  s_321ba37b581bb5::t_37a9ba9bb7b3af 37-51
+  s_321ba37b581bb5::t_7834a3666ad5fd 34-35,52-58
+  s_321ba37b581bb5::t_e3ef05f203de7f 65-66
+  s_321ba37b581bb5::t_bc96bd0ac1d17c 31-33,36,60-64,68-69
+Native/Sources/CExports/MultistreamEncoder.swift
+  s_321ba37b581bb5::t_6d5bcead8e3324 1-19,23-27,29-33,35-39,41-42,44-45,50-53,55-57,59,64-70,72-79,81-88,90-91,93-97,99-100,105-111,113-120,122-125,127-138,140-149,151-160,162-171,173-182,184-188,190-193,196-206,208-220
+  s_321ba37b581bb5::t_c9fc8ce1ecfc84 20-22,28,34,40,43,46-49,54,58,60-63,71,80,89,92,98,101-104,112,121,126,139,150,161,172,183,189,194-195,207
+Sources/Opus/DRED/RedundancyEncoder.swift
+  s_321ba37b581bb5::t_c877a7c4666878 103
+  s_321ba37b581bb5::t_8ff81e60d03f1d 1-102,104-124,137,139,141-152
+  s_321ba37b581bb5::t_f0eb115179b5f1 125-136,138,140
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_b1a1a3d5f588f6 9,19,27,224,302,305,313-319,329,353,361,376,432,460,494,512,526,601-609,612-616,618-621,625-632,635
+  s_321ba37b581bb5::t_8cb6a5c68f43f2 1-4,18,23-25,30-31,37,56,64,69,74,80,88-89,96,107,113-116,118,123-125,129-182,195,223,227,229-301,306,309-312,320,322-324,328,330-331,338,347-351,354-356,358,367-370,387,395-397,402,412-425,428-429,431,442-443,450-453,457-459,461-466,469-470,473-475,479,481,485-493,495,498-511,515,519,527-528,556-560,563,584-587,600,633-634
+  s_321ba37b581bb5::t_a1b249aca83d35 5-8,10-17,20-22,26,28-29,32-36,38-55,57-63,65-68,70-73,75-79,81-87,90-95,97-106,108-112,117,119-122,126-128,183-194,196-222,225-226,228,303-304,307-308,321,325-327,332-337,339-346,352,357,359-360,362-366,371-375,377-386,388-394,398-401,403-411,426-427,430,433-441,444-449,454-456,467-468,471-472,476-478,480,482-484,496-497,513-514,516-518,520-525,529-555,561-562,564-583,588-599,610-611,617,622-624,636-653
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_295b19cde2e61f 31,34-37,55-58
+  s_321ba37b581bb5::t_8be20b11d8f280 18,41,43,45,59-66
+  s_321ba37b581bb5::t_bee8effb4b8e75 1-17,19-30,32-33,38-40,42,44,46-54
+Sources/Opus/Speech/Burg.swift
+  s_321ba37b581bb5::t_d3ec4100e7edfa 1-5,7-101
+  s_321ba37b581bb5::t_2f45ff10b00bef 6
+Sources/Opus/CELT/BandMath.swift
+  s_321ba37b581bb5::t_8f03536495fff7 1-37
+Tests/Reference/packet-client.c
+  s_321ba37b581bb5::t_97277462161f89 1-87
+Tests/Reference/corpus.c
+  s_321ba37b581bb5::t_be727389b4ce36 1-46
+Sources/Opus/CELT/ModeTables.swift
+  s_321ba37b581bb5::t_1e463532f6361f 1-142
+Sources/Opus/SILK/Synthesis.swift
+  s_321ba37b581bb5::t_6fa89785ee8956 97,132,134,137-141,154,159,164-167,188,203-222,228-230
+  s_321ba37b581bb5::t_6e501ebd228570 1-96,98-128,130-131,133,135-136,142-153,155-158,160-163,168-187,189-202,231-232
+  s_321ba37b581bb5::t_5a352efc2e62b6 129,223-227
+Sources/Opus/Speech/DeepConcealment.swift
+  s_321ba37b581bb5::t_d3ec4100e7edfa 1-86
+Tests/OpusTests/Fixtures/dred.txt
+  s_321ba37b581bb5::t_233562372dece1 1-83
+  s_321ba37b581bb5::t_9415a2b045921d 84-323
+Sources/Opus/DRED/Resampling.swift
+  s_321ba37b581bb5::t_8ff81e60d03f1d 1-10
+Sources/Opus/SILK/PulseEncoder.swift
+  s_321ba37b581bb5::t_91f923fdcf57d3 1-64
+Sources/Opus/SILK/SILKDecoder.swift
+  s_321ba37b581bb5::t_c08f4c235afcfa 1-30,32,34-45,48-51,53-64,71-73,88,93,100,102,104-107,109-137,139-198
+  s_321ba37b581bb5::t_a95b904d903e2b 31,33,46-47,52,65-70,74-87,89-92,94-99,101,103,108,138,199-224
+Sources/Opus/CELT/PulseVector.swift
+  s_321ba37b581bb5::t_8f03536495fff7 1-112
+Sources/Opus/Decoder.swift
+  s_321ba37b581bb5::t_c08f4c235afcfa 301,303-326,329
+  s_321ba37b581bb5::t_7503227595ab7d 1-300,302,327-328,330-369
+README.md
+  s_321ba37b581bb5::t_8be20b11d8f280 3,32-40,64
+  s_321ba37b581bb5::t_295b19cde2e61f 5,26,28-31,52,62
+  s_321ba37b581bb5::t_bee8effb4b8e75 1-2,4,6-25,27,41-51,53-61,63
+Tests/Reference/dred-encoder-fixture.c
+  s_321ba37b581bb5::t_083d486bb2eba2 1-28
+Sources/Opus/Repacketizer.swift
+  s_321ba37b581bb5::t_b8622898e21297 1-39,42-125
+  s_321ba37b581bb5::t_01d44808ebfb5c 40-41
+Native/Sources/CExports/DRED.swift
+  s_321ba37b581bb5::t_580398db49e44c 1-116
+Native/Sources/CExports/Custom.swift
+  s_321ba37b581bb5::t_b4327aaf757eb3 1-25,27-28,30,32-59,63-198
+  s_321ba37b581bb5::t_07715647323233 26,29,31,60-62
+Tests/Reference/fixed-transforms.c
+  s_321ba37b581bb5::t_e0e65e8a7b9b52 1-45
+Tests/Reference/linux.sh
+  s_321ba37b581bb5::t_123ca41eac0f8d 31-34
+  s_321ba37b581bb5::t_295b19cde2e61f 27-30
+  s_321ba37b581bb5::t_0292fa9461c3c6 1-26
+Native/Sources/CExports/Information.swift
+  s_321ba37b581bb5::t_c08f4c235afcfa 1-16
+Native/Sources/CExports/Encoder.swift
+  s_321ba37b581bb5::t_8cb6a5c68f43f2 1-14,19-42,46-70,73,78,131,135-138,141,146-153
+  s_321ba37b581bb5::t_a228121c07fb26 17,81-129,133,139-140,142
+  s_321ba37b581bb5::t_eef4271feef4a4 15-16,18,43-45,71-72,74-77,79-80,130,132,134,143-145
+Sources/Opus/CELT/BandEncoder.swift
+  s_321ba37b581bb5::t_b1a1a3d5f588f6 9,70,108
+  s_321ba37b581bb5::t_a72b001f217fdf 1-8,10-68,71-86,88-102,104-107,109-110,112-125,127-130,132,134-138,140-150,152,154,156,158-160,162-169,171-173,177-178
+  s_321ba37b581bb5::t_b203fdb1af7c8f 69,87,103,111,126,131,133,139,151,153,155,157,161,170,174-176
+Sources/Opus/CELT/Pitch.swift
+  s_321ba37b581bb5::t_e2332aa73c84ef 1-32,36-37,39-47,56,58-63,65-80,82-84,86-120
+  s_321ba37b581bb5::t_92366dc27ebab6 33-35,38,48-55,57,64,81,85
+Tests/Reference/fec.c
+  s_321ba37b581bb5::t_b6da62bb6bda61 1-58
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_91f923fdcf57d3 1-12,14-17,19-50,52-75,79-87,90-106,110,125-132,135-166
+  s_321ba37b581bb5::t_7d14fb5a630300 13,18,51,76-78,88-89,107-109,111-124,133-134
+Sources/Opus/CELT/Allocation.swift
+  s_321ba37b581bb5::t_b1a1a3d5f588f6 32-34,58,129
+  s_321ba37b581bb5::t_a72b001f217fdf 2-20
+  s_321ba37b581bb5::t_1e463532f6361f 1,21-30,35-57,59-79,81-84,86-94,99-107,109,111-128,130-156
+  s_321ba37b581bb5::t_b88604ca0d3b30 31,80,85,95-98,108,110
+Sources/Opus/Speech/Fargan.swift
+  s_321ba37b581bb5::t_a49b6fdc412551 1-126
+Sources/Opus/OSCE/AdaptiveFilters.swift
+  s_321ba37b581bb5::t_c67d13655f03be 1-101
+Sources/Opus/CELT/RangeCoder.swift
+  s_321ba37b581bb5::t_517a956a4b04b0 214,217
+  s_321ba37b581bb5::t_3251b93f5fa700 1-157,159-213,215-216,218-252,257,262-264
+  s_321ba37b581bb5::t_be4188f53dc428 158,253-256,258-261
+Sources/dump_weights_blob/main.swift
+  s_321ba37b581bb5::t_8059dbb69cf379 1-19
+Sources/opus_compare/main.swift
+  s_321ba37b581bb5::t_6c996404aaf719 1-159
+Sources/Opus/SILK/Resampler.swift
+  s_321ba37b581bb5::t_a932b04e9a5980 1-82
+Sources/opus_demo/ModeSequence.swift
+  s_321ba37b581bb5::t_504bff6fa10926 1-25
+Sources/opus_demo/main.swift
+  s_321ba37b581bb5::t_a228121c07fb26 124,134-137,145-148
+  s_321ba37b581bb5::t_c2a11d8e3e575e 1-9,25,60-61,66-67,82-92,94-95,104-108,110,121,175,243-245,248-249
+  s_321ba37b581bb5::t_504bff6fa10926 17-18,24,56,93,96-101,126-133,138-143,174,181-239
+  s_321ba37b581bb5::t_3d9bd3c81733d0 10-16,19-23,26-55,57-59,62-65,68-81,102-103,109,111-120,122-123,125,144,149-173,176-180,240-242,246-247
+Tests/Reference/model-fixtures.py
+  s_321ba37b581bb5::t_8059dbb69cf379 1-32
+Tests/OpusTests/Fixtures/fixed-transforms.txt
+  s_321ba37b581bb5::t_e0e65e8a7b9b52 1-16
+Sources/lossgen_demo/main.swift
+  s_321ba37b581bb5::t_233562372dece1 1-13,15-34,36-55
+  s_321ba37b581bb5::t_5456a34340e075 14,35
+Sources/Opus/ProjectionMatrix.swift
+  s_321ba37b581bb5::t_e3ef05f203de7f 1-34
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_7834a3666ad5fd 15-17
+  s_321ba37b581bb5::t_4c15dd90fd0ca1 1-14,18-35
+Sources/Opus/SILK/SideInformation.swift
+  s_321ba37b581bb5::t_517a956a4b04b0 1-117
+Native/Sources/OpusC/headers.c
+  s_321ba37b581bb5::t_a228121c07fb26 10,16,19,28,31,39-40,43-44,55-66,79-83,167,170-172,179,187,194,196,200-201,205-208,212,214,224,227,231,233,238,241-243,246,249-251,254,257,267,269-272,280-317
+  s_321ba37b581bb5::t_7a9d32f066e71e 11,18,27,29-30,32-33,86,110-163,168,181,186,188,216,222-223,226,235,239,247,255
+  s_321ba37b581bb5::t_8cb6a5c68f43f2 12,14,17,21-26,34-38,42,45-54,69-78,90-109,190,192,203,236-237,261,266
+  s_321ba37b581bb5::t_4835e3ee5ffae3 1-9,13,15,20,41,67-68,84-85,87-89,164-166,169,173-178,180,182-185,189,191,193,195,197-199,202,204,209-211,213,215,217-221,225,228-230,232,234,240,244-245,248,252-253,256,258-260,262-265,268,273-279
+Sources/OpusOSCEWeights/Weights.swift
+  s_321ba37b581bb5::t_8059dbb69cf379 1-10
+Sources/Opus/SILK/LinearPrediction.swift
+  s_321ba37b581bb5::t_6e501ebd228570 6
+  s_321ba37b581bb5::t_0aec7bf273bd31 1-5,7-48
+Sources/Opus/DRED/Quantizers.swift
+  s_321ba37b581bb5::t_8ff81e60d03f1d 1-160
+Tests/Reference/rfc8251.sha1
+  s_321ba37b581bb5::t_ff8a651bcde0b7 1-36
+Sources/Opus/CELT/Transforms.swift
+  s_321ba37b581bb5::t_22bbf4679e2496 1-15,17-192
+  s_321ba37b581bb5::t_ca5d726aca8702 16
+Tests/Reference/dred-fixture.c
+  s_321ba37b581bb5::t_233562372dece1 1-39
+Sources/repacketizer_demo/main.swift
+  s_321ba37b581bb5::t_6c996404aaf719 1-53,55-74
+  s_321ba37b581bb5::t_9b4907dc61fc08 54
+Sources/Opus/CELT/BandDecoder.swift
+  s_321ba37b581bb5::t_b1a1a3d5f588f6 16,30,85-86
+  s_321ba37b581bb5::t_6845f1e9e20e21 1-14,17-29,31-63,65-84,87-108,110,112,114,116-285
+  s_321ba37b581bb5::t_ed5bae4649f652 15,64,109,111,113,115
+Tests/OpusTests/UpstreamDecoderTests.swift
+  s_321ba37b581bb5::t_37a9ba9bb7b3af 1-155
+Sources/Opus/PacketExtension.swift
+  s_321ba37b581bb5::t_b8622898e21297 1-15,32-59,61,63-98
+  s_321ba37b581bb5::t_7834a3666ad5fd 16-31,60,62
+Native/Sources/CExports/Packets.swift
+  s_321ba37b581bb5::t_8f03536495fff7 12,18,29,39,47,64,72,82,87,97,102,111,116,127,160,180,185-193
+  s_321ba37b581bb5::t_d0b6ce82ffcdcf 1-11,13-17,19-28,30-38,40-46,48-63,65-71,73-81,83-86,88-96,98-101,103-110,112-115,117-126,128-159,161-179,181-184
+Tests/Reference/encoder-client.c
+  s_321ba37b581bb5::t_37a9ba9bb7b3af 1-34
+Sources/Opus/CELT/Geometry.swift
+  s_321ba37b581bb5::t_7380932d60438c 1-198
+Sources/Opus/SILK/Concealment.swift
+  s_321ba37b581bb5::t_6fa89785ee8956 1-90,92-145,150-174
+  s_321ba37b581bb5::t_c49cd72db0d937 91,146-149
+Tests/Reference/deep-client.c
+  s_321ba37b581bb5::t_2c0608ed1de5bd 1-53
+Native/Sources/CExports/Multistream.swift
+  s_321ba37b581bb5::t_7a9d32f066e71e 1-53,58-69,71-75,77
+  s_321ba37b581bb5::t_0197cbbf1197b6 54-57,70,76
+Tests/OpusTests/RangeCoderTests.swift
+  s_321ba37b581bb5::t_5b4047b642f432 1-158
+Tests/Reference/build.sh
+  s_321ba37b581bb5::t_be727389b4ce36 1-21
+Sources/OpusDREDWeights/Weights.swift
+  s_321ba37b581bb5::t_8059dbb69cf379 1-10
+NOTICES
+  s_321ba37b581bb5::t_e41647280dddf3 1-1930
+Native/Package.swift
+  s_321ba37b581bb5::t_7e159ea0a22af7 1-22
+Native/Sources/CExports/Decoder.swift
+  s_321ba37b581bb5::t_b823362daf9d40 1-109
+Native/Sources/CExports/Projection.swift
+  s_321ba37b581bb5::t_bcd9e9306a462b 1-78
+Native/Sources/OpusC/include/opus.h
+  s_321ba37b581bb5::t_4450add60c3233 1-1099
+Native/Sources/OpusC/include/opus_custom.h
+  s_321ba37b581bb5::t_150295f1cce30a 1-343
+Native/Sources/OpusC/include/opus_defines.h
+  s_321ba37b581bb5::t_6fe8d0c990d859 1-830
+Native/Sources/OpusC/include/opus_multistream.h
+  s_321ba37b581bb5::t_42b78eb27067a8 1-660
+Native/Sources/OpusC/include/opus_projection.h
+  s_321ba37b581bb5::t_5795bbef6f0c60 1-568
+Native/Sources/OpusC/include/opus_types.h
+  s_321ba37b581bb5::t_4fe0446fee19e7 1-166
+Sources/Opus/CELT/CoarseEnergy.swift
+  s_321ba37b581bb5::t_1fb656e6dc18b1 1-50
+Sources/Opus/CELT/EncoderAllocation.swift
+  s_321ba37b581bb5::t_270dfc5a5eb7e6 1-91
+Sources/Opus/CELT/FixedMath.swift
+  s_321ba37b581bb5::t_7b13a21fff7f5c 1-276
+Sources/Opus/CELT/FixedModeTables.swift
+  s_321ba37b581bb5::t_248b6b47abade3 1-157
+Sources/Opus/CELT/SpectralAnalysis.swift
+  s_321ba37b581bb5::t_afa7f9b4cae264 1-144
+Sources/Opus/CELT/TransientAnalysis.swift
+  s_321ba37b581bb5::t_5cff9a72aecf50 1-50
+Sources/Opus/Custom.swift
+  s_321ba37b581bb5::t_d68f5b44f6778a 1-108
+Sources/Opus/DRED/Redundancy.swift
+  s_321ba37b581bb5::t_214898073ccba1 1-142
+Sources/Opus/OSCE/OSCEModelTables.swift
+  s_321ba37b581bb5::t_695b871dbce1b2 1-67
+Sources/Opus/Speech/Features.swift
+  s_321ba37b581bb5::t_0c8fca742d18c3 1-210
+Sources/Opus/Speech/SpeechTables.swift
+  s_321ba37b581bb5::t_d3caa6264264e0 1-63
+Sources/Opus/Speech/State.swift
+  s_321ba37b581bb5::t_9f2da2dc0f94ab 1-54
+Sources/OpusNeural/DemoRandom.swift
+  s_321ba37b581bb5::t_82e0925436766c 1-35
+Sources/dump_data/main.swift
+  s_321ba37b581bb5::t_b9f54869263f07 1-121
+Sources/fargan_demo/main.swift
+  s_321ba37b581bb5::t_af8f8dc2f10252 1-57
+Sources/opus_custom_demo/main.swift
+  s_321ba37b581bb5::t_e2695b04c8f65b 1-37
+Tests/OpusTests/CustomModeTests.swift
+  s_321ba37b581bb5::t_a34462bdaaab63 1-51
+Tests/OpusTests/DecoderTests.swift
+  s_321ba37b581bb5::t_a2aa912e877acb 1-140
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_8db05b9733d01c 1-116
+Tests/OpusTests/FixedTransformTests.swift
+  s_321ba37b581bb5::t_b9ba98754515bd 1-66
+Tests/OpusTests/PrimitiveTests.swift
+  s_321ba37b581bb5::t_10c66ed7f7f80e 1-121
+Tests/OpusTests/TransformsTests.swift
+  s_321ba37b581bb5::t_1c4ca618f2a55b 1-73
+Tests/OpusTests/UpstreamEncoderTests.swift
+  s_321ba37b581bb5::t_69d5278a6b6263 1-78
+Tests/Reference/apple-simulators.sh
+  s_c723ebf547191e::t_8326ee1f3e3739 1-6
+Tests/Reference/check-vectors.py
+  s_321ba37b581bb5::t_67db18df406db1 1-39
+Tests/Reference/compare-custom.py
+  s_321ba37b581bb5::t_17e460a8f60d4c 1-20
+Tests/Reference/compare-speech.py
+  s_321ba37b581bb5::t_306db6c6a80819 1-46
+Tests/Reference/custom-client.c
+  s_321ba37b581bb5::t_406bdfa7c9e592 1-60
+Tests/Reference/decoder-client.c
+  s_321ba37b581bb5::t_f1223c008ec024 1-52
+Tests/Reference/recovery-client.c
+  s_321ba37b581bb5::t_7e4f9e1b9e1b60 1-33
+Tests/Reference/surround-client.c
+  s_321ba37b581bb5::t_b89cdb29e366df 1-60
+Tests/Reference/verify-custom.sh
+  s_321ba37b581bb5::t_4ebd6341c37d61 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2fd41f4c96cd4bf2caee78ade508ccb9d46d0e76",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_c723ebf547191e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a239a3-91ef-7dc2-98f8-355493ce98cf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
