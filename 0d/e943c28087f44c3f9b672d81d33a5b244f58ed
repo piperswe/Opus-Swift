@@ -1,0 +1,28 @@
+Sources/dump_data/main.swift
+  s_321ba37b581bb5::t_2002f8bb7bc5cf 24-25,28
+Tests/Reference/check-speech-files.py
+  s_321ba37b581bb5::t_842be2b3bab905 58-72,74
+  s_321ba37b581bb5::t_e588aac177173b 1-57,73
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_e588aac177173b 58
+README.md
+  s_321ba37b581bb5::t_8876e564041b3b 48
+Sources/fargan_demo/main.swift
+  s_321ba37b581bb5::t_2002f8bb7bc5cf 23-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0de943c28087f44c3f9b672d81d33a5b244f58ed",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
