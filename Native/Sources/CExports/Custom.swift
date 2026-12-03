@@ -16,7 +16,6 @@ private final class CustomModeBox {
 private struct CustomHeader {
     let mode: UnsafeMutableRawPointer
     let channels: Int32
-    var complexity: Int32
 }
 private func modeAt(_ address: UnsafeMutableRawPointer) -> OpusCustomMode {
     Unmanaged<CustomModeBox>.fromOpaque(address).takeUnretainedValue().mode
@@ -46,7 +45,7 @@ private func stateSize(_ mode: UnsafeMutableRawPointer?,_ channels: Int32,encodi
 
 private func stateInit(_ state: UnsafeMutableRawPointer?,_ mode: UnsafeMutableRawPointer?,_ channels: Int32,encoding: Bool) -> Int32 {
     guard let state,let mode,(1...2).contains(channels) else { return OpusError.badArgument.rawValue }
-    state.storeBytes(of: CustomHeader(mode: mode,channels: channels,complexity: encoding ? 5 : 0),as: CustomHeader.self)
+    state.storeBytes(of: CustomHeader(mode: mode,channels: channels),as: CustomHeader.self)
     let words = (state+MemoryLayout<CustomHeader>.stride).assumingMemoryBound(to: UInt32.self)
     if encoding { try! OpusCustomEncoder(mode: modeAt(mode),channels: Int(channels)).save(to: words) }
     else { try! OpusCustomDecoder(mode: modeAt(mode),channels: Int(channels)).save(to: words) }
@@ -69,7 +68,6 @@ private func useEncoder(_ state: UnsafeMutableRawPointer?,_ body: (inout OpusCus
     let words = (state+MemoryLayout<CustomHeader>.stride).assumingMemoryBound(to: UInt32.self)
     do {
         var codec = try OpusCustomEncoder(mode: modeAt(header.mode),channels: Int(header.channels))
-        try codec.setComplexity(Int(header.complexity))
         codec.restore(from: words)
         let n = try body(&codec); codec.save(to: words)
         return Int32(n)
@@ -176,19 +174,38 @@ public func customControl(_ state: UnsafeMutableRawPointer?,_ isEncoder: Int32,_
     switch request {
     case 4010:
         guard (0...10).contains(value) else { return OpusError.badArgument.rawValue }
-        header.pointee.complexity = value; return 0
+        if encoding { return useEncoder(state) { try $0.setComplexity(Int(value)); return 0 } }
+        return useDecoder(state) { try $0.setComplexity(Int(value)); return 0 }
+    case 4002 where encoding:
+        return useEncoder(state) { try $0.setBitrate(value == -1 ? nil : Int(value)); return 0 }
+    case 4006 where encoding:
+        return useEncoder(state) { $0.variableBitrate = value != 0; return 0 }
+    case 4020 where encoding:
+        return useEncoder(state) { $0.constrainedVariableBitrate = value != 0; return 0 }
+    case 4014 where encoding:
+        return useEncoder(state) { try $0.setExpectedLossPercent(Int(value)); return 0 }
+    case 4036 where encoding:
+        return useEncoder(state) { try $0.setLSBDepth(Int(value)); return 0 }
+    case 4046:
+        guard (0...1).contains(value) else { return OpusError.badArgument.rawValue }
+        if encoding { return useEncoder(state) { $0.phaseInversionDisabled = value != 0; return 0 } }
+        return useDecoder(state) { $0.phaseInversionDisabled = value != 0; return 0 }
     case 4028:
         return encoding ? useEncoder(state) { $0.reset(); return 0 } : useDecoder(state) { $0.reset(); return 0 }
     default: break
     }
-    guard let out else { return OpusError.badArgument.rawValue }
+    guard let out else { return OpusError.unimplemented.rawValue }
     switch request {
-    case 4011: out.pointee = header.pointee.complexity
-    case 4027: out.pointee = Int32(modeAt(header.pointee.mode).lookahead)
+    case 4011 where !encoding: return useDecoder(state) { out.pointee = Int32($0.complexity); return 0 }
+    case 4027 where !encoding: out.pointee = Int32(modeAt(header.pointee.mode).lookahead)
     case 4031:
         return encoding ? useEncoder(state) { out.pointee = Int32(bitPattern: $0.finalRange); return 0 } :
                           useDecoder(state) { out.pointee = Int32(bitPattern: $0.finalRange); return 0 }
     case 4033 where !encoding: return useDecoder(state) { out.pointee = Int32($0.pitch); return 0 }
+    case 4037 where encoding: return useEncoder(state) { out.pointee = Int32($0.lsbDepth); return 0 }
+    case 4047:
+        if encoding { return useEncoder(state) { out.pointee = $0.phaseInversionDisabled ? 1 : 0; return 0 } }
+        return useDecoder(state) { out.pointee = $0.phaseInversionDisabled ? 1 : 0; return 0 }
     default: return OpusError.unimplemented.rawValue
     }
     return 0

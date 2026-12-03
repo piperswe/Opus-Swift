@@ -142,10 +142,11 @@ struct CELTMDCT {
             return
         }
         fft = try CELTFFT(size: size / 4)
-        let angle = 2 * Double.pi / Double(size)
+        // clt_mdct_init promotes its single-precision PI constant to double.
+        let twoPi = Double(2 * Float(3.141592653))
         rotations = (0..<size / 4).map { i in
-            ComplexPair(Float(cos(angle * (Double(i) + 0.125))),
-                        Float(cos(angle * (Double(size / 4 + i) + 0.125))))
+            ComplexPair(Float(cos(twoPi * (Double(i) + 0.125) / Double(size))),
+                        Float(cos(twoPi * (Double(size / 4 + i) + 0.125) / Double(size))))
         }
     }
 

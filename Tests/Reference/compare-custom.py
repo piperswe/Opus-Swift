@@ -10,6 +10,9 @@ modes = [(48000, 960), (44100, 256), (44100, 512), (32000, 320), (16000, 160),
 for rate, size in modes:
     for channels in [1, 2]:
         args = [str(rate), str(channels), str(size)]
+        controlled = [subprocess.check_output([codec, "--controls", *args], timeout=120) for codec in codecs]
+        if controlled[0] != controlled[1]:
+            raise ValueError(f"Custom encoder control sequence differs at {args}")
         for encoder in codecs:
             with tempfile.TemporaryFile() as packets:
                 subprocess.run([encoder, "-e", *args], stdout=packets, check=True, timeout=120)
@@ -22,4 +25,4 @@ for rate, size in modes:
             delta = max(abs(a[0]-b[0]) for a,b in zip(*(struct.iter_unpack("<h", data) for data in outputs)))
             if delta > 1:
                 raise ValueError(f"{args}: maximum PCM difference {delta}")
-print("40 custom-mode cross-decoding comparisons passed")
+print("960 custom control packets and 40 custom-mode cross-decoding comparisons passed")

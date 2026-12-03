@@ -159,8 +159,8 @@ public struct OpusEncoder: Sendable {
     }
 
     private mutating func resetCELT() {
-        energies = .init(repeating: 0,count: 42)
-        overlap = .init(repeating: .init(repeating: 0,count: 120),count: 2)
+        energies = .init(repeating: 0,count: 2*geometry.bands)
+        overlap = .init(repeating: .init(repeating: 0,count: geometry.window.count),count: 2)
         energyError = .init(repeating: 0,count: energies.count); delayedIntra = 1; allocationHistory = EncoderAllocation()
         emphasis = CELTEmphasis()
         prefilter = CELTPrefilter()
@@ -696,14 +696,26 @@ public struct OpusEncoder: Sendable {
     }
 
     mutating func encodeFrame(_ pcm: [Float], lm: Int, end: Int, capacity maximumCapacity: Int,
-                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false) throws -> [UInt8] {
+                                      firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false, customBitrate: Int? = nil) throws -> [UInt8] {
         let frameRate = 400 >> lm
-        let vbrRate = hybridRate.map { ($0*8+frameRate/2)/frameRate }
+        var vbrRate = hybridRate.map { ($0*8+frameRate/2)/frameRate }
+        var frameCapacity = maximumCapacity
+        if let customBitrate {
+            let samples = pcm.count/channels
+            if variableBitrate {
+                let denominator = geometry.rate >> 3
+                let rate = (customBitrate*samples+denominator/2)/denominator-64
+                if rate > 0 { vbrRate = rate }
+            } else {
+                let bytes = (customBitrate*samples+4*geometry.rate)/(8*geometry.rate)-1
+                frameCapacity = min(maximumCapacity,max(2,bytes))
+            }
+        }
         let constrained = firstBand == 0 && constrainedVariableBitrate && !celtUsesRedundancyBudget
         let capacity: Int
         if let vbrRate, constrained {
-            capacity = min(maximumCapacity,max(2,(2*vbrRate-vbr.reservoir) >> 6))
-        } else { capacity = maximumCapacity }
+            capacity = min(frameCapacity,max(2,(2*vbrRate-vbr.reservoir) >> 6))
+        } else { capacity = frameCapacity }
         let disablePrediction = predictionDisabled || forceIntra
         let m = 1 << lm, n = geometry.shortSize*m, up = geometry.rate/sampleRate, c = codedChannels ?? channels
         let edges = geometry.edges, bands = firstBand..<end
@@ -946,7 +958,7 @@ public struct OpusEncoder: Sendable {
             }
             if steps > 0 { logp = max(2,logp-1) }
         }
-        let equivalentRate = min(maximumCapacity*8*frameRate,hybridRate ?? Int.max)-(40*c+20)*(frameRate-50)
+        let equivalentRate = min(frameCapacity*8*frameRate,customBitrate ?? hybridRate ?? Int.max)-(40*c+20)*(frameRate-50)
         if c == 2 { allocationHistory.chooseIntensity(equivalentRate: equivalentRate,bands: bands) }
         let dual = allocationHistory.dualStereo(spectrum,geometry: geometry,lm: lm)
         var trim = 5
@@ -1294,6 +1306,11 @@ extension OpusEncoder {
         overlap = .init(repeating: .init(repeating: 0,count: geometry.window.count),count: 2)
     }
 
+    mutating func resetCustomState() {
+        resetCELT()
+        finalRange = 0
+    }
+
     func customState() -> [UInt32] {
         var words = [finalRange, delayedIntra.bitPattern, UInt32(consecutiveTransients)]
         words += allocationWords
@@ -1304,6 +1321,10 @@ extension OpusEncoder {
         words += emphasis.words
         words.append(overlapPeak.bitPattern)
         words += prefilter.archive()
+        words += [vbr.average.bitPattern,UInt32(truncatingIfNeeded: vbr.reservoir),UInt32(truncatingIfNeeded: vbr.drift),
+                  UInt32(vbr.frames),allocationHistory.stereoSaving.bitPattern,UInt32(complexity),UInt32(lsbDepth),
+                  UInt32(expectedLossPercent),phaseInversionDisabled ? 1 : 0,variableBitrate ? 1 : 0,
+                  constrainedVariableBitrate ? 1 : 0]
         return words
     }
 
@@ -1327,6 +1348,15 @@ extension OpusEncoder {
         emphasis = CELTEmphasis(restoring: words.baseAddress!+offset); offset += 2
         overlapPeak = Float(bitPattern: words[offset])
         prefilter = CELTPrefilter(words.baseAddress!+offset+1)
+        offset += 1+CELTPrefilter.storageWords
+        vbr.average = Float(bitPattern: words[offset])
+        vbr.reservoir = Int(Int32(bitPattern: words[offset+1]))
+        vbr.drift = Int(Int32(bitPattern: words[offset+2]))
+        vbr.frames = Int(words[offset+3])
+        allocationHistory.stereoSaving = Float(bitPattern: words[offset+4])
+        complexity = Int(words[offset+5]); lsbDepth = Int(words[offset+6]); expectedLossPercent = Int(words[offset+7])
+        phaseInversionDisabled = words[offset+8] != 0
+        variableBitrate = words[offset+9] != 0; constrainedVariableBitrate = words[offset+10] != 0
     }
 }
 #endif

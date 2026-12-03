@@ -115,6 +115,8 @@ The projection encoder corpus covers all ten family-3 layouts, both PCM entry po
 
 `fixed-width.c` replays stereo-width smoothing across silence, correlated stereo, and panned noise. The Swift test verifies all five state words and restores a copy before each of 720 frames.
 
+A further 960 custom packets per arithmetic configuration compare VBR, constrained VBR, bitrate, precision, loss, stereo phase inversion, reset and a live encoder copy before every packet against the release. The native decoder checks phase inversion, lookahead and complexity controls.
+
 The custom demo comparison checks seven argument and file cases and 32 loopbacks in each arithmetic configuration. Eight additional fixed-point loopbacks simulate packet loss. Fixed-point PCM must match exactly. Floating-point custom transforms allow one Int16 count per sample.
 
 The fixed-point input-fade oracle checks 80 gain and stereo-width transitions. Four offline packet fixtures cover all 48 forced mode transitions and 147 CBR packets across three applications. The VoIP demo comparison checks 12,144 packets and final ranges at 8, 12, 16 and 48 kHz in mono and stereo.

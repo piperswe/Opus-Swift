@@ -30,6 +30,36 @@ final class CustomModeTests: XCTestCase {
         XCTAssertEqual(try copy.decodeFloat(nil,frameSize: 256),try decoder.decodeFloat(nil,frameSize: 256))
     }
 
+    func testEncoderControlsAcrossResetAndCopy() throws {
+        let mode = try OpusCustomMode(sampleRate: 44100,frameSize: 256)
+        var encoder = try OpusCustomEncoder(mode: mode,channels: 2)
+        XCTAssertNil(encoder.bitrate)
+        XCTAssertEqual(encoder.complexity,5)
+        XCTAssertThrowsError(try encoder.setBitrate(500))
+        try encoder.setBitrate(600000)
+        XCTAssertEqual(encoder.bitrate,520000)
+        try encoder.setBitrate(44000)
+        try encoder.setLSBDepth(12)
+        try encoder.setExpectedLossPercent(15)
+        encoder.phaseInversionDisabled = true
+        let pcm = (0..<512).map { Int16(($0%373-186)*92) }
+        let cbr = try encoder.encode(pcm,bytes: 241)
+        XCTAssertEqual(cbr.count,(44000*256+4*44100)/(8*44100))
+        encoder.variableBitrate = true
+        encoder.constrainedVariableBitrate = false
+        for _ in 0..<5 { _ = try encoder.encode(pcm,bytes: 241) }
+        var copy = encoder
+        let packet = try encoder.encode(pcm,bytes: 241)
+        encoder.reset()
+        XCTAssertEqual(try copy.encode(pcm,bytes: 241),packet)
+        XCTAssertEqual(encoder.lsbDepth,12)
+        XCTAssertEqual(encoder.expectedLossPercent,15)
+        XCTAssertTrue(encoder.phaseInversionDisabled)
+        XCTAssertTrue(encoder.variableBitrate)
+        XCTAssertFalse(encoder.constrainedVariableBitrate)
+        XCTAssertEqual(encoder.bitrate,44000)
+    }
+
     func testCustomRatesAndDurations() throws {
         for (rate,n) in [(8000,80),(16000,160),(32000,320),(44100,512),(48000,192),(96000,960)] {
             let mode = try OpusCustomMode(sampleRate: rate,frameSize: n)

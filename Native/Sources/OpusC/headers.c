@@ -284,6 +284,14 @@ extern int swift_opus_custom_control(void *, int, int, int, opus_int32 *);
 static int custom_ctl(void *st, int encoder, int request, va_list args) {
     switch (request) {
         case OPUS_RESET_STATE: return swift_opus_custom_control(st,encoder,request,0,NULL);
+        case OPUS_SET_BITRATE_REQUEST:
+        case OPUS_SET_VBR_REQUEST:
+        case OPUS_SET_VBR_CONSTRAINT_REQUEST:
+        case OPUS_SET_PACKET_LOSS_PERC_REQUEST:
+        case OPUS_SET_LSB_DEPTH_REQUEST:
+            if (!encoder) return OPUS_UNIMPLEMENTED;
+            return swift_opus_custom_control(st,encoder,request,va_arg(args,int),NULL);
+        case OPUS_SET_PHASE_INVERSION_DISABLED_REQUEST:
         case OPUS_SET_COMPLEXITY_REQUEST:
             return swift_opus_custom_control(st,encoder,request,va_arg(args,int),NULL);
         case OPUS_GET_FINAL_RANGE_REQUEST: {
@@ -297,9 +305,16 @@ static int custom_ctl(void *st, int encoder, int request, va_list args) {
         case OPUS_GET_LOOKAHEAD_REQUEST:
         case OPUS_GET_COMPLEXITY_REQUEST:
         case OPUS_GET_PITCH_REQUEST:
-            return swift_opus_custom_control(st,encoder,request,0,va_arg(args,opus_int32 *));
+            if (encoder) return OPUS_UNIMPLEMENTED;
+            break;
+        case OPUS_GET_LSB_DEPTH_REQUEST:
+            if (!encoder) return OPUS_UNIMPLEMENTED;
+            break;
+        case OPUS_GET_PHASE_INVERSION_DISABLED_REQUEST: break;
         default: return OPUS_UNIMPLEMENTED;
     }
+    opus_int32 *out = va_arg(args,opus_int32 *);
+    return out ? swift_opus_custom_control(st,encoder,request,0,out) : OPUS_BAD_ARG;
 }
 int opus_custom_encoder_ctl(OpusCustomEncoder *st,int request,...) {
     va_list args;
