@@ -1,0 +1,40 @@
+Sources/Opus/SILK/SpectralQuantizer.swift
+  s_321ba37b581bb5::t_4ed2251276a424 118
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_d3df1894259be2 62,151,373,397-401,438,441,746,748,762,774-776,819,845-850
+Sources/Opus/SILK/LinearPrediction.swift
+  s_321ba37b581bb5::t_4ed2251276a424 5-16
+Sources/Opus/SILK/StereoAnalysis.swift
+  s_321ba37b581bb5::t_e3034c94065a4a 79-85,145-165
+  s_321ba37b581bb5::t_4ed2251276a424 1-78,86-144,166-167
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_54dd9d7757abf7 12-14,92,105-109,111,113,116-117,119-120,122-131,133,143,152,158-159,189
+Tests/OpusTests/Fixtures/stereo-analysis.txt
+  s_321ba37b581bb5::t_31778ed1d42bc0 1-6
+Tests/OpusTests/StereoAnalysisTests.swift
+  s_321ba37b581bb5::t_15b001e0c54849 1-35
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_74b1256e222e24 88-89
+Tests/Reference/encoder-client.c
+  s_321ba37b581bb5::t_a466359588e9f4 8-12,16,18,20,26
+Tests/Reference/stereo-analysis.c
+  s_321ba37b581bb5::t_117bc4f2496ccc 1-37
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_2d0efcd23723b9 24-26,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc50375cc0a20d3b9ad1bf2f9021b856c2c1f5c3",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
