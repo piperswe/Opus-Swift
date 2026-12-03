@@ -194,21 +194,6 @@ struct BandDecoder {
         return signBit() == 0 ? 1 : -1
     }
 
-    private func haar(_ samples: inout [Float], stride: Int, units: Float = 16384) {
-        for base in Swift.stride(from: 0, to: samples.count, by: 2 * stride) {
-            for lane in 0..<stride {
-                #if FixedPoint
-                let a = Int((samples[base+lane]*units).rounded()), b = Int((samples[base+stride+lane]*units).rounded())
-                samples[base+lane] = Float(CELTFixedMath.p15(23170,a+b))/units
-                samples[base+stride+lane] = Float(CELTFixedMath.p15(23170,a-b))/units
-                #else
-                let a = samples[base+lane] * 0.70710678, b = samples[base+stride+lane] * 0.70710678
-                samples[base+lane] = a + b; samples[base+stride+lane] = a - b
-                #endif
-            }
-        }
-    }
-
     private func reorder(_ samples: [Float], groups: Int, hadamard: Bool, inverse: Bool) -> [Float] {
         let order = [1,0,3,0,2,1,7,0,4,3,6,1,5,2,15,0,8,7,12,3,11,4,14,1,9,6,13,2,10,5]
         let width = samples.count / groups
@@ -230,13 +215,13 @@ struct BandDecoder {
         var mask = fill, fold = low
         let interleave = [0,1,1,1,2,3,3,3,2,3,3,3,2,3,3,3]
         for k in 0..<combine {
-            if fold != nil { haar(&fold!, stride: 1 << k, units: 1024) }
+            if fold != nil { CELTSpectralAnalysis.haar(&fold!, step: 1 << k, units: 1024) }
             mask = interleave[mask & 15] | (interleave[(mask >> 4) & 15] << 2)
         }
         var b = blocks >> combine
         var divisions = 0
         while (n / b).isMultiple(of: 2) && divisions < -resolution {
-            if fold != nil { haar(&fold!, stride: b, units: 1024) }
+            if fold != nil { CELTSpectralAnalysis.haar(&fold!, step: b, units: 1024) }
             mask |= mask << b; b *= 2; divisions += 1
         }
         if b > 1, let input = fold { fold = reorder(input, groups: b << combine, hadamard: blocks == 1, inverse: false) }
@@ -244,12 +229,12 @@ struct BandDecoder {
         if b > 1 { decoded.samples = reorder(decoded.samples, groups: b << combine, hadamard: blocks == 1, inverse: true) }
         for _ in 0..<divisions {
             b /= 2; decoded.mask |= decoded.mask >> b
-            haar(&decoded.samples, stride: b)
+            CELTSpectralAnalysis.haar(&decoded.samples, step: b)
         }
         let deinterleave = [0,3,12,15,48,51,60,63,192,195,204,207,240,243,252,255]
         for k in 0..<combine {
             decoded.mask = deinterleave[decoded.mask & 15]
-            haar(&decoded.samples, stride: 1 << k)
+            CELTSpectralAnalysis.haar(&decoded.samples, step: 1 << k)
         }
         decoded.mask &= (1 << blocks) - 1
         return decoded

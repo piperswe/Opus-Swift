@@ -86,23 +86,38 @@ struct CELTSpectralAnalysis {
         totalBoost = (!vbr || (constrained && !transient)) ? min(total,(2*capacity/3)*64) : total
     }
 
-    static func haar(_ data: inout [Float], step: Int) {
+    static func haar(_ data: inout [Float], step: Int, units: Float = 16384) {
         for base in stride(from: 0,to: data.count-2*step+1,by: 2*step) {
             for k in 0..<step {
+                #if FixedPoint
+                let a = Int((data[base+k]*units).rounded()), b = Int((data[base+step+k]*units).rounded())
+                data[base+k] = Float(Int16(truncatingIfNeeded: CELTFixedMath.p15(23170,a+b)))/units
+                data[base+step+k] = Float(Int16(truncatingIfNeeded: CELTFixedMath.p15(23170,a-b)))/units
+                #else
                 let a = data[base+k]*0.70710678, b = data[base+step+k]*0.70710678
                 data[base+k] = a+b
                 data[base+step+k] = a-b
+                #endif
             }
         }
     }
 
     func resolution(_ spectrum: [Float], geometry: CELTGeometry, end: Int, lm: Int, transient: Bool,
                     estimate: Float, capacity: Int) -> (select: Int, bands: [Int]) {
+        #if FixedPoint
+        let estimateQ14 = Int((estimate*16384).rounded())
+        let bias = (1311 * max(-4096,8192-estimateQ14)) >> 14
+        func score(_ data: [Float], level: Int) -> Int {
+            let sum = data.reduce(0) { $0+abs(Int(($1*16384).rounded())) }
+            return sum+CELTFixedMath.q15(level*bias,sum)
+        }
+        #else
         let bias = 0.04*max(-0.25,0.5-estimate)
         func score(_ data: [Float], level: Int) -> Float {
             let sum = data.reduce(Float(0)) { $0+abs($1) }
             return sum+Float(level)*bias*sum
         }
+        #endif
         var metrics = [Int]()
         for i in 0..<end {
             let width = geometry.edges[i+1]-geometry.edges[i]

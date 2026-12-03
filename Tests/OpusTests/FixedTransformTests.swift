@@ -4,6 +4,39 @@ import XCTest
 @testable import Opus
 
 final class FixedTransformTests: XCTestCase {
+    func testTimeFrequencyResolution() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-resolution", withExtension: "txt", subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        let geometry = CELTGeometry.standard
+        let energies = [Float](repeating: 0, count: 21)
+        var seed: UInt32 = 42
+        func draw() -> UInt32 {
+            seed = seed &* 1664525 &+ 1013904223
+            return seed
+        }
+        for lm in 0...3 {
+            for frame in 0..<128 {
+                let end = 13+frame%9, capacity = 30+frame*13%280
+                let transient = frame%2 == 1
+                var spectral = CELTSpectralAnalysis(logEnergy: energies, longEnergy: energies, previous: energies,
+                    geometry: geometry, channels: 1, bands: 0..<end, lm: lm, capacity: capacity, depth: 16,
+                    transient: transient, vbr: true, constrained: false)
+                spectral.importance = (0..<end).map { _ in 13 + Int(draw()%196) }
+                let spectrum = (0..<(120 << lm)).map { i -> Float in
+                    var amplitude = Int(draw() >> 17)-16384
+                    if frame%3 == 0 && i%4 != 0 { amplitude = 0 }
+                    if frame%3 == 1 { amplitude = (i%7-3)*512 + (amplitude >> 6) }
+                    return Float(amplitude >> 2)/16384
+                }
+                let result = spectral.resolution(spectrum, geometry: geometry, end: end, lm: lm, transient: transient,
+                                                 estimate: Float(frame*157%16385)/16384, capacity: capacity)
+                let bands = result.bands.map(String.init).joined()
+                XCTAssertEqual("\(result.select) \(bands)", String(rows[lm*128+frame]), "lm \(lm), frame \(frame)")
+            }
+        }
+        XCTAssertEqual(rows.count, 512)
+    }
+
     func testTransientAnalysis() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-transient", withExtension: "txt", subdirectory: "Fixtures"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")

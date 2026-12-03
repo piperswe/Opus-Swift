@@ -99,6 +99,10 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-band-energy.c` checks all 21 band amplitudes, log energies and normalized MDCT bins across 192 frames at the four transform sizes, including LFE amplitude limits. `fixed-coarse-energy.c` checks 256 intra and inter quantizer trials against the release. Each trial compares the reconstructed energies, residuals, penalty, fractional bit count, range and completed packet bytes.
 
+`fixed-transient.c` records the transient decision, selected channel, weak-transient flag and Q14 estimate for 768 calls to the scalar CELT detector. The inputs cover both masking decays, all four frame sizes, silence, impulses and staggered noise bursts.
+
+`fixed-resolution.c` compares the selected time-frequency mapping and every band decision in 512 fixed-point spectra with varying energy distributions, importance weights and bit budgets.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.
@@ -132,5 +136,3 @@ The Swift cases replay the public controls and output capacities. Six use the re
 `dred-fixture.c` generates the packet and feature values in `dred.packet` and `dred.txt`. `dred-encoder-fixture.c` produces `redundancy.bit`, 120 records from the recurrent redundancy encoder at all five rates and both channel counts. Each record has a one-byte length and raw extension data. Ordinary Swift tests consume these fixtures offline.
 
 `verify-neural.sh BUILT_FEATURE_REFERENCE SWIFT_BIN NATIVE_BIN` links `dnn/nnet_default.c` with the architecture-specific activation and matrix paths disabled. It compares 10,000 loss-generator decisions, the three FARGAN demo modes, the three inference modes of `dump_data`, six combinations of concealment and enhancement, and independent copies of live C state. In full mode it also runs the unmodified upstream DRED test against the Swift library. For `dump_data -train`, `-btrain`, and `-ptrain`, the reference wrapper sets the release program's random seed to 42. The Swift tool accepts the same seed through `OPUS_TRAINING_SEED` and uses its process ID by default. The normal comparison checks the first 3,072 frames, including a gain change and speech-file rewinds. Full verification runs each tool to normal exit after 5,000,000 frames per mode and checks the entire feature and delayed PCM files.
-
-`fixed-transient.c` records the transient decision, selected channel, weak-transient flag and Q14 estimate for 768 calls to the scalar CELT detector. The inputs cover both masking decays, all four frame sizes, silence, impulses and staggered noise bursts.
