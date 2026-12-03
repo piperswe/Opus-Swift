@@ -10,7 +10,7 @@ struct CELTSpectralAnalysis {
 
     init(logEnergy: [Float], longEnergy: [Float], previous: [Float], geometry: CELTGeometry,
          channels: Int, bands: Range<Int>, lm: Int, capacity: Int, depth: Int,
-         transient: Bool, vbr: Bool, constrained: Bool, leakage: [UInt8] = []) {
+         transient: Bool, vbr: Bool, constrained: Bool, leakage: [UInt8] = [], surround: CELTSurroundMask? = nil, isLFE: Bool = false) {
         let end = bands.upperBound, count = geometry.bands
         offsets = .init(repeating: 0,count: end)
         importance = .init(repeating: 13,count: end)
@@ -32,7 +32,7 @@ struct CELTSpectralAnalysis {
             let smr = signal[i]-max(mask[i],floor)
             spreadWeight[i] = 32 >> min(5,max(0,-Int(Foundation.floor(0.5+smr))))
         }
-        guard capacity >= 30+5*lm else { return }
+        guard !isLFE, capacity >= 30+5*lm else { return }
         var follower = [Float](repeating: 0,count: count*channels), last = 0
         for ch in 0..<channels {
             let base = ch*count
@@ -63,6 +63,7 @@ struct CELTSpectralAnalysis {
                 let left = max(follower[i], right-4)
                 excess = 0.5*(max(0,logEnergy[i]-left)+max(0,logEnergy[count+i]-right))
             } else { excess = max(0,logEnergy[i]-follower[i]) }
+            if let surround { excess = max(excess,surround.boosts[i]) }
             importance[i] = Int(0.5+13*CELTMath.exp2(min(excess,4)))
             if (!vbr || constrained) && !transient { excess *= 0.5 }
             if i < 8 { excess *= 2 }

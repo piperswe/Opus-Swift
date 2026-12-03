@@ -75,6 +75,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `encoder-modes.c` records the first-frame TOC configuration and channel flag for 660 combinations of all five sample rates, mono and stereo, three applications, voice and music signals, and eleven bitrates at complexity 5. `EncoderModeTests` replays the 20 ms CBR encodes against this fixture.
 
+`surround-analysis.c` compares the 21-band masking analysis for three through eight channels at all five API rates across nine consecutive packet durations. `surround-packets.c` compares lengths, packet fingerprints and final ranges for 40 CBR and VBR packets in 5.1 and 7.1 at 48 kHz, 20 ms. The Native surround client also copies a running encoder before encoding and resetting the original.
+
 ## Custom modes and fixed-point fixtures
 
 `verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.

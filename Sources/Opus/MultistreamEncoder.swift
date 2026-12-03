@@ -8,6 +8,7 @@ public struct OpusChannelLayout: Equatable, Sendable {
     public let mapping: [UInt8]
     fileprivate var lfe: Int?
     fileprivate var ambisonics = false
+    fileprivate var surround = false
 
     public init(streams: Int, coupledStreams: Int, mapping: [UInt8]) throws {
         guard (1...255).contains(streams), (0...streams).contains(coupledStreams),
@@ -30,6 +31,7 @@ public struct OpusChannelLayout: Equatable, Sendable {
             ]
             let coupled = [0,1,1,2,2,2,3,3][channels-1]
             try self.init(streams: channels-coupled, coupledStreams: coupled, mapping: maps[channels-1])
+            surround = mappingFamily == 1 && channels > 2
             if channels >= 6 { lfe = streams-1 }
         case (255, _):
             try self.init(streams: channels, coupledStreams: 0, mapping: (0..<channels).map(UInt8.init))
@@ -64,6 +66,7 @@ public struct MultistreamEncoder: Sendable {
     public var finalRange: UInt32 { encoders.reduce(0) { $0 ^ $1.finalRange } }
     private var encoders: [OpusEncoder]
     private let sourceChannels: [Int]
+    private var analysis: SurroundAnalysis?
 
     public init(sampleRate: Int, layout: OpusChannelLayout, bitrate: Int, application: OpusApplication = .restrictedLowDelay) throws {
         guard bitrate > 0 else { throw OpusError.badArgument }
@@ -71,12 +74,14 @@ public struct MultistreamEncoder: Sendable {
         self.sampleRate = sampleRate
         self.bitrate = min(300000*layout.mapping.count,max(500*layout.mapping.count,bitrate))
         rateControl = .bitsPerSecond(self.bitrate)
+        analysis = layout.surround ? SurroundAnalysis(channels: layout.mapping.count) : nil
         self.sourceChannels = (0..<layout.streams+layout.coupledStreams).map { layout.mapping.firstIndex(of: UInt8($0))! }
         encoders = try (0..<layout.streams).map { try OpusEncoder(sampleRate: sampleRate, channels: $0 < layout.coupledStreams ? 2 : 1, application: application) }
     }
 
     public mutating func reset() {
         for i in encoders.indices { encoders[i].reset() }
+        if layout.surround { analysis = SurroundAnalysis(channels: layout.mapping.count) }
     }
 
     public mutating func setBitrate(_ value: Int) throws {
@@ -134,14 +139,19 @@ public struct MultistreamEncoder: Sendable {
     }
 
     public mutating func encode(_ pcm: [Int16], maximumBytes: Int = .max) throws -> [UInt8] {
-        try encode(pcm.map { Float($0)/32768 }, maximumBytes: maximumBytes)
+        try encode(pcm.map { Float($0)/32768 }, maximumBytes: maximumBytes, precision: 16)
     }
 
     public mutating func encode(_ pcm: [Float], maximumBytes: Int = .max) throws -> [UInt8] {
+        try encode(pcm,maximumBytes: maximumBytes,precision: 24)
+    }
+
+    private mutating func encode(_ pcm: [Float], maximumBytes: Int, precision: Int) throws -> [UInt8] {
         let channels = layout.mapping.count, frameSize = pcm.count/channels
-        let smallest = 2*layout.streams-1
+        let longHeader = frameSize == sampleRate/10
+        let smallest = 2*layout.streams-1 + (longHeader ? layout.streams : 0)
         guard [sampleRate/400,sampleRate/200,sampleRate/100,sampleRate/50,sampleRate/25,3*sampleRate/50,4*sampleRate/50,sampleRate/10,6*sampleRate/50].contains(frameSize),
-              pcm.count == frameSize*channels else { throw OpusError.badArgument }
+              pcm.count == frameSize*channels, pcm.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
         guard maximumBytes >= smallest else { throw OpusError.bufferTooSmall }
         let frameLimit = (1276*max(1,frameSize/(sampleRate/50))+16)*layout.streams
         let bitrate = effectiveRate(frameSize: frameSize)
@@ -149,24 +159,49 @@ public struct MultistreamEncoder: Sendable {
         let capacity = min(maximumBytes,availableRate)
         let rates = rates(frameSize: frameSize)
         var next = encoders, result = [UInt8](), coded = 0
+        var updatedAnalysis = analysis
+        let masks = updatedAnalysis?.measure(pcm,rate: sampleRate)
         for stream in next.indices {
             let width = next[stream].channels
             let remaining = next.count-stream-1
             var available = capacity-result.count-max(0,2*remaining-1)
+            if longHeader { available -= remaining }
             if remaining > 0 { available -= available > 253 ? 2 : 1 }
             let target = remaining == 0 && !variableBitrate ? available*(8*sampleRate/frameSize) : rates[stream]
-            try next[stream].setBitrate(target)
+            try next[stream].setBitrate(max(500,target))
+            if let masks {
+                // Upstream uses the configured bitrate, including the AUTO and MAX sentinels.
+                let requested: Int
+                switch rateControl {
+                case .automatic: requested = -1000
+                case .maximum: requested = -1
+                case .bitsPerSecond(let value): requested = value
+                }
+                let equivalent = requested-60*max(0,sampleRate/frameSize-50)*channels
+                let bandwidth: OpusBandwidth = equivalent > 10000*channels ? .full : (equivalent > 7000*channels ? .superwide : (equivalent > 5000*channels ? .wide : .narrow))
+                next[stream].requestedBandwidth = bandwidth
+                next[stream].isLFE = stream == layout.lfe
+                if width == 2 {
+                    next[stream].forcedMode = .celt
+                    try next[stream].setForcedChannels(2)
+                }
+                next[stream].surroundEnergy = (coded..<coded+width).flatMap { masks[sourceChannels[$0]] }
+            } else if layout.ambisonics {
+                next[stream].forcedMode = .celt
+            }
             var input = [Float]()
             input.reserveCapacity(frameSize*width)
             for frame in 0..<frameSize {
                 for ch in coded..<coded+width { input.append(pcm[frame*channels+sourceChannels[ch]]) }
             }
             var repacketizer = Repacketizer()
-            try repacketizer.append(next[stream].encode(input, maximumBytes: available))
+            try repacketizer.append(next[stream].encode(input, maximumBytes: available,precision: min(precision,next[stream].lsbDepth)))
             result += try repacketizer.packet(paddedTo: remaining == 0 && !variableBitrate ? available : nil, selfDelimited: remaining > 0)
+            next[stream].surroundEnergy = nil
             coded += width
         }
         encoders = next
+        analysis = updatedAnalysis
         return result
     }
 }
@@ -184,7 +219,7 @@ extension MultistreamEncoder {
         words[3] = UInt32(layout.coupledStreams)
         words[4] = UInt32(bitrate)
         words[5] = UInt32(layout.lfe.map { $0+1 } ?? 0)
-        words[6] = layout.ambisonics ? 1 : 0
+        words[6] = layout.ambisonics ? 1 : (layout.surround ? 2 : 0)
         switch rateControl {
         case .bitsPerSecond: words[7] = 0
         case .automatic: words[7] = 1
@@ -192,14 +227,26 @@ extension MultistreamEncoder {
         }
         for i in layout.mapping.indices { words[8+i] = UInt32(layout.mapping[i]) }
         for i in encoders.indices { encoders[i].save(to: words+Self.encoderOffset(i)) }
+        if let analysis {
+            let samples = analysis.overlap.flatMap { $0 } + analysis.emphasis
+            (words+Self.encoderOffset(encoders.count)).update(from: samples.map(\.bitPattern),count: samples.count)
+        }
     }
 
     @_spi(CCompatibility) public init(restoring words: UnsafePointer<UInt32>) throws {
         let mapping = UnsafeBufferPointer(start: words+8, count: Int(words[1])).map(UInt8.init)
         var layout = try OpusChannelLayout(streams: Int(words[2]), coupledStreams: Int(words[3]), mapping: mapping)
         layout.lfe = words[5] == 0 ? nil : Int(words[5])-1
-        layout.ambisonics = words[6] != 0
+        layout.ambisonics = words[6] == 1
+        layout.surround = words[6] == 2
         try self.init(sampleRate: Int(words[0]), layout: layout, bitrate: Int(words[4]))
+        if layout.surround {
+            let base = words+Self.encoderOffset(layout.streams), channels = layout.mapping.count
+            for ch in 0..<channels {
+                analysis!.overlap[ch] = (0..<120).map { Float(bitPattern: base[ch*120+$0]) }
+                analysis!.emphasis[ch] = Float(bitPattern: base[120*channels+ch])
+            }
+        }
         if words[7] != 0 { try setRateControl(words[7] == 1 ? .automatic : .maximum) }
         for i in encoders.indices { encoders[i] = try OpusEncoder(restoring: words+Self.encoderOffset(i)) }
     }

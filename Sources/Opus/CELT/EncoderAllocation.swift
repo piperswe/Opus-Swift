@@ -28,7 +28,7 @@ struct EncoderAllocation {
     }
 
     mutating func trim(_ spectrum: [[Float]], logEnergy: [Float], bands: Range<Int>, geometry: CELTGeometry,
-              equivalentRate: Int, lm: Int, tfEstimate: Float, toneSlope: Float? = nil) -> Int {
+              equivalentRate: Int, lm: Int, tfEstimate: Float, toneSlope: Float? = nil, surround: Float = 0) -> Int {
         guard bands.lowerBound == 0, bands.count > 1 else { stereoSaving = 0; return 5 }
         var value: Float = equivalentRate < 64000 ? 4 : (equivalentRate < 80000 ? 4+Float((equivalentRate-64000) >> 10)/16 : 5)
         if spectrum.count == 2 {
@@ -58,6 +58,7 @@ struct EncoderAllocation {
         }
         difference /= Float(spectrum.count*(bands.count-1))
         value -= min(2,max(-2,(difference+1)/6))
+        value -= surround
         value -= 2*tfEstimate
         if let toneSlope { value -= max(-2,min(2,2*(toneSlope+0.05))) }
         return max(0,min(10,Int(floor(0.5+value))))

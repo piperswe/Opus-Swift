@@ -33,7 +33,7 @@ public func msEncoderSize(_ streams: Int32, _ coupled: Int32) -> Int32 {
 @_cdecl("opus_multistream_surround_encoder_get_size")
 public func surroundSize(_ channels: Int32, _ family: Int32) -> Int32 {
     guard let layout = try? OpusChannelLayout(channels: Int(channels), mappingFamily: Int(family)) else { return 0 }
-    return msEncoderSize(Int32(layout.streams), Int32(layout.coupledStreams))
+    return msEncoderSize(Int32(layout.streams), Int32(layout.coupledStreams)) + (family == 1 && channels > 2 ? 121*channels*4 : 0)
 }
 
 @_cdecl("opus_multistream_encoder_init")

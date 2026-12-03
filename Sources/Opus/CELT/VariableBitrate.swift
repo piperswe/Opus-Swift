@@ -20,7 +20,8 @@ struct CELTVariableBitrate: Sendable {
 
     func target(rate: Int, equivalent: Int, lm: Int, channels: Int, geometry: CELTGeometry,
                 allocation: EncoderAllocation, constrained: Bool, boost: Int, depth: Float,
-                transient: Float, temporal: Float, pitchChanged: Bool, analysis: TonalityAnalysis.Spectrum?) -> Int {
+                transient: Float, temporal: Float, pitchChanged: Bool, analysis: TonalityAnalysis.Spectrum?,
+                surround: Float? = nil, isLFE: Bool = false) -> Int {
         let base = rate-(40*channels+20)*8 + (constrained ? ((-drift) >> (geometry.maxLM-lm)) : 0)
         let bands = allocation.previousCoded == 0 ? geometry.bands : allocation.previousCoded
         let stereoBands = min(allocation.intensity,bands)
@@ -35,15 +36,16 @@ struct CELTVariableBitrate: Sendable {
         }
         target += boost-(19 << lm)
         target += Int((transient-0.044)*Float(target))
-        if let analysis {
+        if let analysis, !isLFE {
             let tonal = max(0,analysis.tone-0.15)-0.12
             target += Int(Float(bins*8)*1.2*tonal)
             if pitchChanged { target += Int(Float(bins*8)*0.8) }
         }
+        if let surround { target = max(target/4,target+Int(surround*Float(bins*8))) }
         let floor = Int(Float(channels*(geometry.edges[geometry.bands-2] << lm)*8)*depth)
         target = min(target,max(floor,target >> 2))
-        if constrained { target = base+Int(0.67*Float(target-base)) }
-        if transient < 0.2 {
+        if constrained && surround == nil { target = base+Int(0.67*Float(target-base)) }
+        if surround == nil && !isLFE && transient < 0.2 {
             let amount = Float(max(0,min(32000,96000-equivalent)))*0.0000031
             target += Int(temporal*amount*Float(target))
         }

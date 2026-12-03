@@ -72,20 +72,28 @@ struct BandEncoder {
         return zip(input,magnitudes).map { $0 < 0 ? -$1 : $1 }
     }
 
-    private mutating func angle(_ left: [Float], _ right: [Float], budget: inout Int, lm: Int,
-                                stereo: Bool, blocks: Int) -> (angle: Int,delta: Int) {
-        let n = left.count, cap = geometry.logWidths[band]+lm*8
+    private func angleLevels(count n: Int, budget: Int, lm: Int, stereo: Bool) -> Int {
+        let cap = geometry.logWidths[band]+lm*8
         let offset = (cap >> 1) - (stereo && n == 2 ? 16 : 4)
         let dof = 2*n-1-(stereo && n == 2 ? 1 : 0)
         let bits = min(64,budget-cap-32,(budget+dof*offset)/dof)
         let table = [16384,17866,19483,21247,23170,25267,27554,30048]
-        let levels = bits < 4 ? 1 : ((table[bits & 7] >> (14-(bits >> 3)))+1) & ~1
+        return bits < 4 ? 1 : ((table[bits & 7] >> (14-(bits >> 3)))+1) & ~1
+    }
+
+    private func measureAngle(_ mid: [Float], _ side: [Float]) -> Int {
+        let x = mid.reduce(Float(1e-15)) { $0+$1*$1 }.squareRoot()
+        let y = side.reduce(Float(1e-15)) { $0+$1*$1 }.squareRoot()
+        return Int(floor(0.5+16384*0.63662*CELTMath.fastAtan2(y,x)))
+    }
+
+    private mutating func angle(_ left: [Float], _ right: [Float], budget: inout Int, lm: Int,
+                                stereo: Bool, blocks: Int, stereoAngle: Int?) -> (angle: Int,delta: Int) {
+        let n = left.count, levels = angleLevels(count: n,budget: budget,lm: lm,stereo: stereo)
         let start = coder.tellFractional
         var q = 0
         if levels > 1 {
-            let x = left.reduce(Float(1e-15)) { $0+$1*$1 }.squareRoot()
-            let y = right.reduce(Float(1e-15)) { $0+$1*$1 }.squareRoot()
-            let raw = Int(floor(0.5+16384*0.63662*CELTMath.fastAtan2(y,x)))
+            let raw = stereoAngle ?? measureAngle(left,right)
             if stereo && rounding != 0 {
                 let bias = raw > 8192 ? 32767/levels : -32767/levels
                 let lower = max(0,min(levels-1,(raw*levels+bias) >> 14))
@@ -145,7 +153,7 @@ struct BandEncoder {
         guard q > 0 else { return reconstruct ? Array(repeating: 0,count: input.count) : [] }
         remaining -= cost(q)
         let k = q < 8 ? q : (8+(q & 7)) << ((q >> 3)-1)
-        var x = normalized(input)
+        var x = input
         rotatePulseVector(&x,inverse: false,blocks: blocks,pulses: k,spread: spread)
         let book = PulseCodebook(dimensions: x.count,pulses: k)
         let pulses = search(x,pulses: k)
@@ -156,9 +164,9 @@ struct BandEncoder {
         return reconstructed
     }
 
-    private mutating func encodeSplit(_ left: [Float], _ right: [Float], bits: Int, lm: Int, stereo: Bool, blocks: Int, intensityMix: [Float]? = nil) -> ([Float],[Float]) {
+    private mutating func encodeSplit(_ left: [Float], _ right: [Float], bits: Int, lm: Int, stereo: Bool, blocks: Int, intensityMix: [Float]? = nil, stereoAngle: Int? = nil) -> ([Float],[Float]) {
         var budget = bits
-        let split = angle(left,right,budget: &budget,lm: lm,stereo: stereo,blocks: blocks)
+        let split = angle(left,right,budget: &budget,lm: lm,stereo: stereo,blocks: blocks,stereoAngle: stereoAngle)
         let midInput = stereo && split.angle == 0 ? intensityMix ?? left : left
         let midGain: Float = split.angle == 0 ? 1 : (split.angle == 16384 ? 0 : Float(CELTMath.cosineQ15(split.angle))/32768)
         let sideGain: Float = split.angle == 0 ? 0 : (split.angle == 16384 ? 1 : Float(CELTMath.cosineQ15(16384-split.angle))/32768)
@@ -199,31 +207,33 @@ struct BandEncoder {
 
     mutating func stereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int, intensity: Bool, amplitudes: (Float,Float)) {
         if left.count == 1 { mono(left,bits: bits,lm: lm); mono(right,bits: bits,lm: lm); return }
-        let mid = zip(left,right).map(+)
-        if intensity {
+        let raw = measureAngle(zip(left,right).map(+),zip(left,right).map(-))
+        let norm = 1e-15 + (1e-15+amplitudes.0*amplitudes.0+amplitudes.1*amplitudes.1).squareRoot()
+        let weight = (amplitudes.0/norm,amplitudes.1/norm)
+        if intensity || angleLevels(count: left.count,budget: bits,lm: lm,stereo: true) == 1 {
             var budget = bits
-            let dot = zip(left,right).reduce(Float.zero) { $0+$1.0*$1.1 }
-            let invert = !disableInversion && budget > 16 && remaining > 16 && dot < 0
+            let invert = !disableInversion && raw > 8192
             if budget > 16 && remaining > 16 {
                 let start = coder.tellFractional
                 coder.encodeBit(invert,logProbability: 2)
                 let cost = coder.tellFractional-start
                 budget -= cost; remaining -= cost
             }
-            let mix = zip(left,right).map { amplitudes.0*$0.0 + (invert ? -amplitudes.1 : amplitudes.1)*$0.1 }
+            let mix = zip(left,right).map { weight.0*$0.0 + (invert ? -weight.1 : weight.1)*$0.1 }
             mono(mix,bits: budget,lm: lm,blocks: blocks)
         } else {
-            let side = zip(right,left).map(-)
-            let mixed = zip(left,right).map { amplitudes.0*$0.0+amplitudes.1*$0.1 }
+            let mid = zip(left,right).map { 0.70710678*$0.0+0.70710678*$0.1 }
+            let side = zip(right,left).map { 0.70710678*$0.0-0.70710678*$0.1 }
+            let mixed = zip(left,right).map { weight.0*$0.0+weight.1*$0.1 }
             if !stereoSearch {
-                _ = encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed)
+                _ = encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed,stereoAngle: raw)
                 return
             }
             let floor = min(amplitudes.0,amplitudes.1)/3
             func trial(_ direction: Int) -> (BandEncoder,Float) {
                 var candidate = self
                 candidate.rounding = direction; candidate.reconstruct = true
-                let pair = candidate.encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed)
+                let pair = candidate.encodeSplit(mid,side,bits: bits,lm: lm,stereo: true,blocks: blocks,intensityMix: mixed,stereoAngle: raw)
                 var l = zip(pair.0,pair.1).map(-), r = zip(pair.0,pair.1).map(+)
                 if left.count != 2 {
                     let el = l.reduce(Float.zero) { $0+$1*$1 }, er = r.reduce(Float.zero) { $0+$1*$1 }

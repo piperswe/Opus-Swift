@@ -28,7 +28,7 @@ struct CELTAllocation {
     var dual = false
 
     init(bands: Range<Int>, channels: Int, lm: Int, boosts: [Int], caps: [Int],
-         trim: Int, budget: Int, decoder: inout some CELTAllocationStream, geometry: CELTGeometry = .standard, encoder: EncoderAllocation? = nil, dualStereo: Bool = false) {
+         trim: Int, budget: Int, decoder: inout some CELTAllocationStream, geometry: CELTGeometry = .standard, encoder: EncoderAllocation? = nil, dualStereo: Bool = false, signalBandwidth: Int = .max) {
         let edges = geometry.edges
         pulses = .init(repeating: 0,count: geometry.bands); fine = pulses; priority = pulses
         let logFraction = [0,8,13,16,19,21,23,24,26,27,28,29,30,31,32,32,33,34,34,35,36,36,37,37,38,38]
@@ -94,7 +94,7 @@ struct CELTAllocation {
             if bits >= max(thresholds[j], floor + 8) {
                 let previous = encoder?.previousCoded ?? 0
                 let depth = coded > 17 ? (j < previous ? 7 : 9) : 0
-                let keep = coded <= start+2 || bits > ((depth*width) << (lm+3)) >> 4
+                let keep = coded <= start+2 || (j <= signalBandwidth && bits > ((depth*width) << (lm+3)) >> 4)
                 if decoder.allocationBit(keep) { break }
                 sum += 8
                 bits -= 8

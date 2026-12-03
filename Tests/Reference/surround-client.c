@@ -28,6 +28,15 @@ int main(void) {
         opus_uint32 a,b;
         assert(!opus_multistream_encoder_ctl(enc,OPUS_GET_FINAL_RANGE(&a)));
         assert(!opus_multistream_decoder_ctl(dec,OPUS_GET_FINAL_RANGE(&b)) && a==b);
+        int size = opus_multistream_surround_encoder_get_size(ch,1);
+        OpusMSEncoder *copy = malloc(size);
+        assert(copy);
+        memcpy(copy,enc,size);
+        bytes = opus_multistream_encode(enc,pcm,120,packet,sizeof(packet));
+        assert(bytes>0 && !opus_multistream_encoder_ctl(enc,OPUS_RESET_STATE));
+        assert(opus_multistream_encode(copy,pcm,120,duplicate,sizeof(duplicate))==bytes);
+        assert(!memcmp(packet,duplicate,bytes));
+        free(copy);
         opus_multistream_encoder_destroy(enc);
         opus_multistream_decoder_destroy(dec);
     }
