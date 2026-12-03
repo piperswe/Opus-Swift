@@ -13,7 +13,19 @@ struct SeededRandom {
 
 final class TransformsTests: XCTestCase {
     func testStandardTransformsAgainstScalarReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "float-transforms",withExtension: "txt",subdirectory: "Fixtures"))
+        try compareTransforms(geometry: .standard,fixture: "float-transforms")
+    }
+
+    #if CustomModes
+    func testCustomTransformsAgainstScalarReference() throws {
+        for (rate,frame) in [(8000,80),(44100,256),(96000,960)] {
+            try compareTransforms(geometry: .custom(rate: rate,frameSize: frame),fixture: "transforms-\(rate)-\(frame)")
+        }
+    }
+    #endif
+
+    private func compareTransforms(geometry: CELTGeometry,fixture: String) throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture,withExtension: "txt",subdirectory: "Fixtures"))
         let expected = try String(contentsOf: url,encoding: .utf8)
         var random = SeededRandom(), output = ""
         func sample() -> Float { Float(Int(random.next() >> 12)-524288) }
@@ -21,18 +33,17 @@ final class TransformsTests: XCTestCase {
             let hash = values.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1.bitPattern)) &* 1099511628211 }
             output += String(format: "%d %@ %016llx\n",size,name,hash)
         }
-        for level in 0...3 {
-            let transform = try CELTMDCT(size: 240 << level,standard: true)
+        for transform in geometry.transforms {
             let n = transform.size/4
             let input = (0..<n).map { _ in ComplexPair(sample(),sample()) }
             for inverse in [false,true] {
                 let spectrum = transform.fft.transform(input,inverse: inverse)
                 record(n,inverse ? "ifft" : "fft",spectrum.flatMap { [$0.x,$0.y] })
             }
-            let time = (0..<2*n+120).map { _ in sample() }
-            let window = CELTGeometry.standard.window
+            let time = (0..<2*n+geometry.window.count).map { _ in sample() }
+            let window = geometry.window
             record(n*4,"mdct",transform.forward(time,window: window))
-            let bins = (0..<2*n).map { _ in sample() }, tail = (0..<60).map { _ in sample() }
+            let bins = (0..<2*n).map { _ in sample() }, tail = (0..<window.count/2).map { _ in sample() }
             record(n*4,"imdct",transform.backward(bins,window: window,previous: tail))
         }
         XCTAssertEqual(output,expected)

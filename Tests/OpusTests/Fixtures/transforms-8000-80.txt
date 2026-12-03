@@ -1,0 +1,12 @@
+10 fft f9fa617f81ccce2f
+10 ifft dc0da17338f6552d
+40 mdct f356d499836ab7ef
+40 imdct 7a22b624277b7d44
+20 fft e5fec04e0eb36db9
+20 ifft 04757401565e4349
+80 mdct b3bb138556a2a694
+80 imdct 81ebe21b285f6252
+40 fft 9a2bb9fc8f87f685
+40 ifft c394df68da0af12f
+160 mdct edc606dffc76cc6a
+160 imdct ff4d70bc321c8257

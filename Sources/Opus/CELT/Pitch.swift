@@ -8,9 +8,21 @@ enum CELTPitch {
         }
         var ac = [Float](repeating: 0,count: order+1)
         for lag in ac.indices {
-            var sum: Float = 0
-            for i in lag..<input.count { sum += input[i]*input[i-lag] }
-            ac[lag] = lag == 0 ? sum*1.0001 : sum - sum*0.000064*Float(lag*lag)
+            // _celt_autocorr sums the shared-length correlations and their tails separately.
+            let split = lag+input.count-order
+            var sum: Float = 0, tail: Float = 0
+            for i in lag..<split { sum += input[i]*input[i-lag] }
+            for i in split..<input.count { tail += input[i]*input[i-lag] }
+            sum += tail
+            if lag == 0 {
+                ac[lag] = sum*1.0001
+            } else if window.isEmpty {
+                let damping = 0.008*Float(lag)
+                ac[lag] = sum-sum*damping*damping
+            } else {
+                let damping: Float = 0.008*0.008
+                ac[lag] = sum-sum*damping*Float(lag)*Float(lag)
+            }
         }
         var lpc = [Float](repeating: 0,count: order), energy = ac[0]
         guard energy > 1e-10 else { return lpc }
@@ -60,7 +72,7 @@ enum CELTPitch {
         func best(_ step: Int, near candidates: [Int]) -> (Int,Int,[Float]) {
             let length = samples/step, count = range/step
             var energy = Float(1), correlation = [Float](repeating: 0,count: count)
-            var best = [0,1], scores: [Float] = [-1,-1]
+            var best = [0,1], numerator: [Float] = [-1,-1], denominator: [Float] = [0,0]
             for j in 0..<length { energy += down[j*step]*down[j*step] }
             for i in 0..<count {
                 if candidates.isEmpty || candidates.contains(where: { abs(i-2*$0) <= 2 }) {
@@ -68,10 +80,15 @@ enum CELTPitch {
                     for j in 0..<length { sum += down[origin+j*step]*down[(i+j)*step] }
                     correlation[i] = max(-1,sum)
                     if sum > 0 {
-                        let score = (sum*1e-12)*(sum*1e-12)/energy
-                        if score > scores[0] {
-                            scores[1] = scores[0]; best[1] = best[0]; scores[0] = score; best[0] = i
-                        } else if score > scores[1] { scores[1] = score; best[1] = i }
+                        let dot = sum*1e-12, score = dot*dot
+                        if score*denominator[1] > numerator[1]*energy {
+                            var slot = 1
+                            if score*denominator[0] > numerator[0]*energy {
+                                numerator[1] = numerator[0]; denominator[1] = denominator[0]; best[1] = best[0]
+                                slot = 0
+                            }
+                            numerator[slot] = score; denominator[slot] = energy; best[slot] = i
+                        }
                     }
                 }
                 let head = down[i*step], tail = down[(i+length)*step]

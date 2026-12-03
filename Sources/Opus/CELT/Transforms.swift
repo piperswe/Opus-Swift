@@ -144,10 +144,11 @@ struct CELTMDCT {
         fft = try CELTFFT(size: size / 4)
         // clt_mdct_init promotes its single-precision PI constant to double.
         let twoPi = Double(2 * Float(3.141592653))
-        rotations = (0..<size / 4).map { i in
-            ComplexPair(Float(cos(twoPi * (Double(i) + 0.125) / Double(size))),
-                        Float(cos(twoPi * (Double(size / 4 + i) + 0.125) / Double(size))))
+        func rotation(_ index: Int) -> Float {
+            let phase = twoPi * (Double(index) + 0.125) / Double(size)
+            return Float(cos(phase))
         }
+        rotations = (0..<size / 4).map { ComplexPair(rotation($0),rotation(size / 4 + $0)) }
     }
 
     func forward(_ input: [Float], window: [Float]) -> [Float] {

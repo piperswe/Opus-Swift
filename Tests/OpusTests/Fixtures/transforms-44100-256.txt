@@ -1,0 +1,8 @@
+64 fft 0364ec812a9fb121
+64 ifft 255e1c9258eab105
+256 mdct d8a8712e95499f19
+256 imdct e8929fd19b2673ae
+128 fft c97358dea3c9de9e
+128 ifft dee731caa85e0706
+512 mdct 7d8c3485e87813bc
+512 imdct 77fb6bec6ab7cadc
