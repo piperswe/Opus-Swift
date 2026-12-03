@@ -124,8 +124,7 @@ public struct OpusEncoder: Sendable {
     /// Maximum redundancy duration in 10 ms units. Zero disables redundancy.
     public mutating func setRedundancyDuration(_ duration: Int) throws {
         guard (0...104).contains(duration) else { throw OpusError.badArgument }
-        if duration == 0 { redundancy = nil }
-        else if redundancy == nil { redundancy = try RedundancyEncoder.initial.get() }
+        if duration > 0 && redundancy == nil { redundancy = try RedundancyEncoder.initial.get() }
         redundancyDuration = duration
     }
     private var celtUsesRedundancyBudget: Bool { !variableBitrate && redundancyDuration > 0 }
@@ -186,7 +185,7 @@ public struct OpusEncoder: Sendable {
         inputHistory = .init(repeating: 0,count: inputHistory.count)
         finalRange = 0
         #if DRED
-        if redundancyDuration > 0 { redundancy = try? RedundancyEncoder.initial.get() }
+        redundancy = redundancyDuration > 0 ? try? RedundancyEncoder.initial.get() : nil
         #endif
     }
 
@@ -261,7 +260,7 @@ public struct OpusEncoder: Sendable {
         var effective = variableBitrate ? rate : cbrBytes*frequency12*8/12
         let budget = variableBitrate ? min(1276,maximumBytes) : max(1,cbrBytes)
         #if DRED
-        let plan = redundancy == nil ? nil : RedundancyEncoder.budget(rate: effective,percent: expectedLossPercent,fec: inBandFEC,
+        let plan = redundancyDuration == 0 ? nil : RedundancyEncoder.budget(rate: effective,percent: expectedLossPercent,fec: inBandFEC,
             frames: count,sampleRate: sampleRate,chunks: min(26,(redundancyDuration+5)/4))
         let reservedRate = plan?.bitrate ?? 0
         effective -= reservedRate
@@ -519,8 +518,11 @@ public struct OpusEncoder: Sendable {
         pendingSpeechSwitch = false
         let speechInput = filterInput(samples,speechMode: voice)
         #if DRED
-        if redundancy != nil {
-            try redundancy!.process(speechInput,rate: sampleRate,channels: channels,delay: delayCount/channels,active: activity)
+        if redundancyDuration > 0 {
+            let delay = delayCount/channels
+            try redundancy?.process(speechInput,rate: sampleRate,channels: channels,delay: delay,active: activity)
+        } else {
+            redundancy?.clearAvailableHistory()
         }
         #endif
         let history = inputHistory
@@ -1179,7 +1181,8 @@ extension OpusEncoder {
         data += repeatElement(0,count: 960-inputHistory.count)
         data.append(speech.hasEncodedFrame ? 1 : 0)
         #if DRED
-        data.append(UInt32(redundancyDuration))
+        // A disabled encoder can still hold recurrent state from earlier packets.
+        data.append(redundancyDuration == 0 && redundancy != nil ? UInt32.max : UInt32(redundancyDuration))
         if var redundancy {
             var archive = SpeechStateArchive()
             redundancy.archive(&archive); data += archive.output
@@ -1292,11 +1295,16 @@ extension OpusEncoder {
         inputHistory = Array(floats(960).prefix(inputHistory.count))
         speech.hasEncodedFrame = words[cursor] != 0; cursor += 1
         #if DRED
-        try setRedundancyDuration(Int(words[cursor]))
-        if redundancy != nil {
+        let duration = words[cursor]
+        redundancyDuration = duration == UInt32.max ? 0 : Int(duration)
+        guard (0...104).contains(redundancyDuration) else { throw OpusError.badArgument }
+        if duration != 0 {
+            if redundancy == nil { redundancy = try RedundancyEncoder.initial.get() }
             var ar = SpeechStateArchive(reading: .init(start: words+cursor+1,count: RedundancyEncoder.storageWords))
             redundancy!.archive(&ar)
             cursor += RedundancyEncoder.storageWords
+        } else {
+            redundancy = nil
         }
         cursor += 1
         #endif

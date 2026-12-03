@@ -45,6 +45,35 @@ final class DREDTests: XCTestCase {
         XCTAssertEqual(cursor,fixture.count)
     }
 
+    #if !FixedPoint
+    func testChangingRedundancyDurationAgainstReference() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "dred-duration", withExtension: "bit", subdirectory: "Fixtures"))
+        let reference = try Data(contentsOf: url)
+        var encoder = try OpusEncoder(sampleRate: 16000, channels: 1, bitrate: 64000, application: .audio)
+        encoder.variableBitrate = true
+        encoder.constrainedVariableBitrate = true
+        try encoder.setComplexity(9)
+        try encoder.setExpectedLossPercent(20)
+        try encoder.setRedundancyDuration(20)
+        var cursor = 0
+        for frame in 0..<48 {
+            if frame == 14 || frame == 29 { try encoder.setRedundancyDuration(0) }
+            if frame == 18 || frame == 29 { try encoder.setRedundancyDuration(20) }
+            let pcm = (0..<320).map { Int16(((frame * 320 + $0) % 111 - 55) * 243) }
+            let packet = try encoder.encode(pcm)
+            guard cursor+8 <= reference.count else { return XCTFail("Missing reference frame \(frame)") }
+            let length = reference[cursor..<cursor+4].reduce(0) { ($0 << 8) | Int($1) }
+            let range = reference[cursor+4..<cursor+8].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            cursor += 8
+            guard cursor+length <= reference.count else { return XCTFail("Truncated reference frame \(frame)") }
+            XCTAssertEqual(packet, Array(reference[cursor..<cursor+length]), "Frame \(frame)")
+            XCTAssertEqual(encoder.finalRange, range, "Frame \(frame)")
+            cursor += length
+        }
+        XCTAssertEqual(cursor, reference.count)
+    }
+    #endif
+
     func testEncodedRedundancyAndCopies() throws {
         var encoder = try OpusEncoder(sampleRate: 16000,channels: 1,bitrate: 64000)
         encoder.variableBitrate = true

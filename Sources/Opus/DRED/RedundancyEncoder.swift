@@ -73,6 +73,12 @@ struct RedundancyEncoder: Sendable {
         activity = Array(repeating: decision,count: ticks)+activity.dropLast(ticks)
     }
 
+    mutating func clearAvailableHistory() {
+        // opus_encode_frame_native invalidates the latents and clears DRED_MAX_FRAMES activity entries.
+        length = 0
+        for index in 0..<104 { activity[index] = 0 }
+    }
+
     private func voiced(_ index: Int) -> Bool { activity[8*index..<8*index+16].contains(1) }
 
     mutating func payload(chunks: Int, capacity: Int, q0: Int, delta: Int) -> [UInt8] {

@@ -15,6 +15,12 @@ flags=(-O2 -ffp-contract=off -DDISABLE_NEON -U__SSE2__ -U__AVX__ -DHAVE_CONFIG_H
 "$cc" "${flags[@]}" Tests/Reference/dred-encoder-fixture.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/extension-encoder"
 "$tmp/extension-encoder" > "$tmp/redundancy.bit"
 cmp Tests/OpusTests/Fixtures/redundancy.bit "$tmp/redundancy.bit"
+"$cc" "${flags[@]}" Tests/Reference/dred-duration.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/duration-ref"
+"$cc" -I"$ref/include" Tests/Reference/dred-duration.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/duration-swift"
+"$tmp/duration-ref" > "$tmp/duration-ref.bit"
+"$tmp/duration-swift" > "$tmp/duration-swift.bit"
+cmp Tests/OpusTests/Fixtures/dred-duration.bit "$tmp/duration-ref.bit"
+cmp "$tmp/duration-ref.bit" "$tmp/duration-swift.bit"
 for demo in fargan_demo dump_data; do
     "$cc" "${flags[@]}" "$ref/dnn/$demo.c" "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/$demo"
 done
