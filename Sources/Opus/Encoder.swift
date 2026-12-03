@@ -537,9 +537,13 @@ public struct OpusEncoder: Sendable {
             let space = variableBitrate ? maximum : size
             let maxRate = frequency*space*8*(frequency > 50 ? 2 : 3)/3
             let upper = min(sampleRate/1000, hybrid || maxRate >= 8000 ? 16 : (maxRate >= 7000 ? 12 : 8))
-            let originalRate = speech.internalRate
+            // CELT-to-SILK prefill resets each internal frame of a long packet.
+            // A SILK bandwidth change retains the previous low-pass filter state.
+            let originalRate = configuration.fromCELT && !bandwidthChange ? 0 : speech.internalRate
             let allowed = speech.switchAllowed
-            if bandwidthChange { speech.resetChannelsForBandwidthChange() }
+            if bandwidthChange || (configuration.fromCELT && !first) {
+                speech.resetChannelsForPrefill(preservingBandwidth: bandwidthChange)
+            }
             var ready = 0, speechRate = 0
             for ch in 0..<codedChannels {
                 let prior = ch == 0 || ch < speech.inputChannels || bandwidthChange ? originalRate : 0
@@ -580,7 +584,7 @@ public struct OpusEncoder: Sendable {
                 }
             }
             for _ in 0..<ready { maxBits -= maxBits*5/(1000*(samples.count/channels)/sampleRate+5) }
-            if switchingFromCELT || bandwidthChange {
+            if configuration.fromCELT || bandwidthChange {
                 let ramp = sampleRate/400
                 let start = history.count/channels - delayCount/channels - ramp
                 var warmup = history
@@ -695,7 +699,9 @@ public struct OpusEncoder: Sendable {
     mutating func encodeFrame(_ pcm: [Float], lm: Int, end: Int, capacity maximumCapacity: Int,
                                       firstBand: Int = 0, shared: RangeEncoder? = nil, codedChannels: Int? = nil, hybridRate: Int? = nil, forceIntra: Bool = false, reusePrediction: Bool = false, constantRate: Bool = false, useSpeechInfo: Bool = false, signalling: Bool = false, customBitrate: Int? = nil) throws -> [UInt8] {
         let frameRate = 400 >> lm
-        var vbrRate = hybridRate.map { ($0*8+frameRate/2)/frameRate }
+        // The CELT bitrate control caps the requested rate per input channel.
+        let celtRate = hybridRate.flatMap { $0 > 500 ? min($0,260000*channels) : nil }
+        var vbrRate = celtRate.map { ($0*8+frameRate/2)/frameRate }
         var frameCapacity = maximumCapacity
         if let customBitrate {
             let samples = pcm.count/channels
@@ -971,7 +977,7 @@ public struct OpusEncoder: Sendable {
             }
             if steps > 0 { logp = max(2,logp-1) }
         }
-        let equivalentRate = min(frameCapacity*8*frameRate,customBitrate ?? hybridRate ?? Int.max)-(40*c+20)*(frameRate-50)
+        let equivalentRate = min(frameCapacity*8*frameRate,customBitrate ?? celtRate ?? Int.max)-(40*c+20)*(frameRate-50)
         if c == 2 { allocationHistory.chooseIntensity(equivalentRate: equivalentRate,bands: bands) }
         let dual = allocationHistory.dualStereo(spectrum,geometry: geometry,lm: lm)
         var trim = 5

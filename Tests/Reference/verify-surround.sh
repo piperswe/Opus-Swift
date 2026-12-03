@@ -9,6 +9,8 @@ cmp "Tests/OpusTests/Fixtures/${prefix}channel-transition.bit" "$tmp/channel-tra
 "${CC:-clang}" -O2 -I"$ref/include" Tests/Reference/silence-transition.c "$ref/.libs/libopus.a" -lm -o "$tmp/silence-transition"
 "$tmp/silence-transition" > "$tmp/silence-transition.bit"
 cmp "Tests/OpusTests/Fixtures/${prefix}silence-transition.bit" "$tmp/silence-transition.bit"
+"$tmp/silence-transition" --rate-switch > "$tmp/rate-switch.bit"
+cmp "Tests/OpusTests/Fixtures/${prefix}rate-switch.bit" "$tmp/rate-switch.bit"
 "${CC:-clang}" -O2 -ffp-contract=off -DHAVE_CONFIG_H -I"$ref" -I"$ref/src" -I"$ref/include" -I"$ref/celt" -I"$ref/silk" Tests/Reference/surround-analysis.c "$ref/.libs/libopus.a" -lm -o "$tmp/surround-analysis"
 "$tmp/surround-analysis" > "$tmp/surround-analysis.txt"
 cmp "Tests/OpusTests/Fixtures/${prefix}surround-analysis.txt" "$tmp/surround-analysis.txt"

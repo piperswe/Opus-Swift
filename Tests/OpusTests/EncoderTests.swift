@@ -138,7 +138,16 @@ final class EncoderTests: XCTestCase {
     }
 
     func testSilenceAndNoiseTransitionsAgainstReference() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+"silence-transition", withExtension: "bit", subdirectory: "Fixtures"))
+        try compareNarrowbandTransitions(rateSwitch: false)
+    }
+
+    func testMaximumRateCELTToLongSILKPackets() throws {
+        try compareNarrowbandTransitions(rateSwitch: true)
+    }
+
+    private func compareNarrowbandTransitions(rateSwitch: Bool) throws {
+        let fixture = rateSwitch ? "rate-switch" : "silence-transition"
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixturePrefix+fixture, withExtension: "bit", subdirectory: "Fixtures"))
         let bytes = try Data(contentsOf: url)
         var encoder = try OpusEncoder(sampleRate: 8000, channels: 1, bitrate: 64000, application: .audio)
         try encoder.setComplexity(9)
@@ -146,10 +155,16 @@ final class EncoderTests: XCTestCase {
         encoder.variableBitrate = true
         encoder.constrainedVariableBitrate = true
         var seed: UInt32 = 42, cursor = 0
-        for frame in 0..<300 {
-            let input: [Int16] = (0..<40).map { _ in
+        for frame in 0..<(rateSwitch ? 96 : 300) {
+            var samples = 40
+            if rateSwitch {
+                let shortFrame = frame % 8 < 4
+                samples = shortFrame ? 20 : [640,800,960][(frame / 8) % 3]
+                try encoder.setRateControl(shortFrame ? .maximum : .bitsPerSecond(6000))
+            }
+            let input: [Int16] = (0..<samples).map { _ in
                 seed = seed &* 1664525 &+ 1013904223
-                return frame % 75 < 25 ? 0 : Int16(truncatingIfNeeded: seed >> 16)
+                return !rateSwitch && frame % 75 < 25 ? 0 : Int16(truncatingIfNeeded: seed >> 16)
             }
             let packet = try encoder.encode(input, maximumBytes: 1500)
             guard cursor+8 <= bytes.count else { return XCTFail("Missing record for frame \(frame)") }

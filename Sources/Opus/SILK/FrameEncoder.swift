@@ -52,9 +52,9 @@ struct SILKFrameEncoder: Sendable {
     var highpassTarget = minimumHighpass, previousLowBandQuality = 0
     var previousActivity = 0
 
-    mutating func resetChannelsForBandwidthChange() {
+    mutating func resetChannelsForPrefill(preservingBandwidth: Bool) {
         var next = Self()
-        next.bandwidthFilters = [bandwidthFilters[0],bandwidthFilters[0]]
+        if preservingBandwidth { next.bandwidthFilters = [bandwidthFilters[0],bandwidthFilters[0]] }
         next.inputChannels = inputChannels
         next.stereo = stereo
         next.previousMidOnly = previousMidOnly
