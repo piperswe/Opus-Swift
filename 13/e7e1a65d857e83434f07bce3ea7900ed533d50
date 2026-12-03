@@ -1,0 +1,39 @@
+Tests/Reference/verify-neural.sh
+  s_321ba37b581bb5::t_ab5af6fac44f62 62-63
+Tests/Reference/encoder-settings.py
+  s_321ba37b581bb5::t_501d347fba34de 64-66,130-134
+Tests/OpusTests/UpstreamEncoderTests.swift
+  s_321ba37b581bb5::t_c5d1e5620fcf81 185,347
+  s_321ba37b581bb5::t_ab5af6fac44f62 43-44,94,124-130
+  s_321ba37b581bb5::t_40dd72cde78872 27-31,150-156,164-166,183-184,302,318-324,331,335
+  s_321ba37b581bb5::t_828a7ed9ace4f1 37-42
+  s_321ba37b581bb5::t_8405119f77ca7b 157-163
+Tests/Reference/verify.sh
+  s_321ba37b581bb5::t_35fd8915ed243e 55-56
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_ab5af6fac44f62 163-164
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_3ae13786e7e476 61,87-89,224
+Tests/Reference/linux.sh
+  s_321ba37b581bb5::t_35fd8915ed243e 44-45
+Tests/OpusTests/Fixtures/program-dred-encoder-settings.txt
+  s_321ba37b581bb5::t_716ed25340b590 1-200
+Tests/OpusTests/Fixtures/program-encoder-settings.txt
+  s_321ba37b581bb5::t_0cd5c88fef5376 1-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "13e7e1a65d857e83434f07bce3ea7900ed533d50",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
