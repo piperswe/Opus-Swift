@@ -47,9 +47,19 @@ final class DREDTests: XCTestCase {
 
     func testEncodedRedundancyAndCopies() throws {
         var encoder = try OpusEncoder(sampleRate: 16000,channels: 1,bitrate: 64000)
+        encoder.variableBitrate = true
         try encoder.setRedundancyDuration(20); try encoder.setExpectedLossPercent(20)
         let frame = (0..<320).map { Float($0%111-55)/120 }
-        for _ in 0..<10 { _ = try encoder.encode(frame) }
+        try encoder.setComplexity(0)
+        for _ in 0..<12 {
+            let packet = try encoder.encode(frame)
+            XCTAssertNil(try OpusRedundancy.parse(packet,maximumSamples: 16000,sampleRate: 16000))
+        }
+        try encoder.setComplexity(10)
+        for duration in [920,920,1560,1560,2200,2200,2840,2840,3480,3480] {
+            let packet = try encoder.encode(frame)
+            XCTAssertEqual(try OpusRedundancy.parse(packet,maximumSamples: 16000,sampleRate: 16000)?.sampleCount,duration)
+        }
         var copy = encoder
         let packet = try encoder.encode(frame)
         XCTAssertEqual(try copy.encode(frame),packet)

@@ -519,7 +519,7 @@ public struct OpusEncoder: Sendable {
         let speechInput = filterInput(samples,speechMode: voice)
         #if DRED
         if redundancy != nil {
-            try redundancy!.process(speechInput,rate: sampleRate,channels: channels,delay: delayCount/channels,active: activity ?? true)
+            try redundancy!.process(speechInput,rate: sampleRate,channels: channels,delay: delayCount/channels,active: activity)
         }
         #endif
         let history = inputHistory

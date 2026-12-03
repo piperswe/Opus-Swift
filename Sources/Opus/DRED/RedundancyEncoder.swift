@@ -28,7 +28,7 @@ struct RedundancyEncoder: Sendable {
         analysis = try LPCNetAnalysis()
     }
 
-    mutating func process(_ pcm: [Float], rate: Int, channels: Int, delay: Int, active: Bool) throws {
+    mutating func process(_ pcm: [Float], rate: Int, channels: Int, delay: Int, active: Bool?) throws {
         let up = rate == 12000 ? 4 : (rate == 8000 || rate == 24000 ? 2 : 1)
         let down = rate == 12000 || rate == 24000 || rate == 48000 ? 3 : 1
         frameOffset = Int(floor(Double(60+delay*16000/rate-fill)/40))
@@ -68,7 +68,9 @@ struct RedundancyEncoder: Sendable {
             }
         }
         let ticks = pcm.count/channels*400/rate
-        activity = Array(repeating: active ? 1 : 0,count: ticks)+activity.dropLast(ticks)
+        // The byte history stores VAD_NO_DECISION (-1) as 255. Only 1 marks voice.
+        let decision: Float = active.map { $0 ? 1 : 0 } ?? 255
+        activity = Array(repeating: decision,count: ticks)+activity.dropLast(ticks)
     }
 
     private func voiced(_ index: Int) -> Bool { activity[8*index..<8*index+16].contains(1) }
