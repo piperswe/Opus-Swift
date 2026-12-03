@@ -1,0 +1,47 @@
+Tests/Reference/check-exports.py
+  s_321ba37b581bb5::t_63192ccdf3e05a 1-49
+Sources/Opus/CELT/BandFolding.swift
+  s_321ba37b581bb5::t_4541c581dcefc5 47-73
+Sources/Opus/CELT/FrameDecoder.swift
+  s_321ba37b581bb5::t_4541c581dcefc5 280-281,301-308
+  s_321ba37b581bb5::t_27e56e7a2b85fe 231-238
+Sources/Opus/CELT/FixedMath.swift
+  s_321ba37b581bb5::t_4541c581dcefc5 103
+  s_321ba37b581bb5::t_d0201efcdb19c6 92-101
+README.md
+  s_321ba37b581bb5::t_26f35cac2be4d0 43
+Sources/Opus/CELT/BandDecoder.swift
+  s_321ba37b581bb5::t_5d81e0fb993251 197,201-203,233,239,277-284
+Tests/OpusTests/FixedFilterTests.swift
+  s_321ba37b581bb5::t_dd99e77a21ac2f 7-47
+Tests/OpusTests/Fixtures/fixed-anti-collapse.txt
+  s_321ba37b581bb5::t_905f53c0086c1d 1-128
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_c83b459e988895 98-99
+Tests/Reference/fixed-anti-collapse.c
+  s_321ba37b581bb5::t_88f8cf64a09663 1-40
+Tests/Reference/linux.sh
+  s_321ba37b581bb5::t_e9afaa5c342b64 35-37
+Tests/Reference/verify-custom.sh
+  s_321ba37b581bb5::t_1191e3a20ae20f 8
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_6067faa8387742 14-16
+Tests/Reference/verify.sh
+  s_321ba37b581bb5::t_3c7077ff70d5c2 51-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f063d282a94ee37c92dd9b253929fb26dedced3f",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
