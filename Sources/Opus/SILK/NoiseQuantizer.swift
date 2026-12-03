@@ -121,7 +121,7 @@ struct SILKNoiseQuantizer: Sendable {
         var history = Array(pastShape.suffix(memory))+Array(repeating: 0,count: samples.count)
         var excitation = [Int](repeating: 0,count: pcm.count)
         var delayedGain = [Int](repeating: 0,count: 40), segment = 0
-        let lambda = min(32767,Int(((shaping.lambda+0.8*Float(offsetQ10)/1024+extraLambda)*1024).rounded(.toNearestOrEven)))
+        let lambda = min(32767,Int(((shaping.lambda(for: offsetQ10)+extraLambda)*1024).rounded(.toNearestOrEven)))
         let predictor = coefficients.map { a in a.map { Int(($0*4096).rounded(.toNearestOrEven)) } }
         var paths = (0..<lanes).map { i in
             let seed = (initialSeed+i)&3

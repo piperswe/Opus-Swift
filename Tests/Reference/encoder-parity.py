@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("reference", type=Path)
 parser.add_argument("swift", type=Path)
 parser.add_argument("pcm", type=Path)
-parser.add_argument("--fixed", action="store_true", help="Compare fixed-point CELT packets")
+parser.add_argument("--fixed", action="store_true", help="Compare fixed-point CELT and SILK packets")
 parser.add_argument("--dred", action="store_true", help="Compare packets with deep redundancy enabled")
 parser.add_argument("--transitions", type=Path, nargs=2, metavar=("REFERENCE", "SWIFT"))
 args = parser.parse_args()
@@ -56,6 +56,11 @@ with tempfile.TemporaryDirectory() as tmp:
                                "-framesize", duration, "-complexity", str(complexity)]
                     cases.extend([(args.pcm, options + ["-cbr"]), (args.pcm, options + ["-cvbr"]),
                                   (args.pcm, options)])
+        for rate, band in [(8000, "NB"), (12000, "MB"), (16000, "WB"), (48000, "WB")]:
+            for complexity in [0, 5, 10]:
+                options = ["-e", "voip", str(rate), "1", "18000", "-bandwidth", band,
+                           "-framesize", "20", "-complexity", str(complexity)]
+                cases.extend([(args.pcm, options), (args.pcm, options + ["-cbr"])])
     elif args.dred:
         for application, rate, fec in [("restricted-lowdelay", 96000, []), ("audio", 48000, []),
                                        ("voip", 32000, []), ("voip", 40000, ["-inbandfec"])]:

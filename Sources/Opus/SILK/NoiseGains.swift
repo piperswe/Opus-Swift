@@ -65,6 +65,10 @@ enum SILKNoiseGains {
         let codingQuality: Float
         let snr: Float
         let shaping: Shaping
+        #if FixedPoint
+        var fixedGainsQ16 = [Int]()
+        var finalTilt: Float = 0, finalHarmonic: Float = 0
+        #endif
     }
 
     struct Shaping {
@@ -77,6 +81,16 @@ enum SILKNoiseGains {
         let states: Int
         var harmonic: [Float] = []
         var voicedAR: [Int] = [], voicedMA: [Int] = []
+        #if FixedPoint
+        var fixedLambdaQ10: Int?
+        #endif
+
+        func lambda(for offsetQ10: Int) -> Float {
+            #if FixedPoint
+            if let fixedLambdaQ10 { return Float(fixedLambdaQ10+((52429*offsetQ10) >> 16))/1024 }
+            #endif
+            return lambda+0.8*Float(offsetQ10)/1024
+        }
     }
 
     private static func expand(_ coefficients: inout [Float], chirp: Float) {
