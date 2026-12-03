@@ -154,6 +154,7 @@ done
 Tests/Reference/cross-decode.sh "$ref" "$swiftbin" "$native" "$tmp"
 python3 Tests/Reference/encoder-parity.py "$ref/opus_demo" "$swiftbin/opus_demo" "$tmp/corpus.pcm" --transitions "$tmp/c-modes.bit" "$tmp/swift-modes.bit"
 python3 Tests/Reference/check-demo-options.py "$ref/opus_demo" "$swiftbin/opus_demo"
+python3 Tests/Reference/check-demo-streams.py "$ref/opus_demo" "$swiftbin/opus_demo" "$tmp/corpus.bit"
 python3 Tests/Reference/compare-tools.py "$ref" "$swiftbin" "$tmp/corpus.bit"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
     "${CC:-clang}" -O2 -I"$ref/include" "$ref/tests/test_opus_decode.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-decoder"
