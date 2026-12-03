@@ -6,6 +6,7 @@ import OpusNeural
 
 struct UpstreamRandom {
     private var z: UInt32, w: UInt32
+    var state: UInt64 { UInt64(z) << 32 | UInt64(w) }
     init(_ seed: UInt32 = 42) { z = seed; w = seed }
     mutating func next() -> UInt32 {
         z = 36969*(z & 65535)+(z >> 16)
