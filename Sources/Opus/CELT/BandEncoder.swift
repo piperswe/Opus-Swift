@@ -47,6 +47,9 @@ struct BandEncoder {
     }
 
     private func search(_ input: [Float], pulses: Int) -> [Int] {
+        #if FixedPoint
+        return CELTFixedMath.pulseSearch(input,pulses: pulses)
+        #else
         var x = input.map(abs), magnitudes = [Int](repeating: 0,count: x.count)
         var left = pulses, xy: Float = 0, yy: Float = 0
         if pulses > x.count/2 {
@@ -71,6 +74,7 @@ struct BandEncoder {
             xy += x[best]; yy += Float(2*magnitudes[best]); magnitudes[best] += 1
         }
         return zip(input,magnitudes).map { $0 < 0 ? -$1 : $1 }
+        #endif
     }
 
     private func angleLevels(count n: Int, budget: Int, lm: Int, stereo: Bool) -> Int {
@@ -83,9 +87,13 @@ struct BandEncoder {
     }
 
     private func measureAngle(_ mid: [Float], _ side: [Float]) -> Int {
+        #if FixedPoint
+        return CELTFixedMath.partitionAngle(mid,side,stereo: false)
+        #else
         let x = mid.reduce(Float(1e-15)) { $0+$1*$1 }.squareRoot()
         let y = side.reduce(Float(1e-15)) { $0+$1*$1 }.squareRoot()
         return Int(floor(0.5+16384*0.63662*CELTMath.fastAtan2(y,x)))
+        #endif
     }
 
     private mutating func angle(_ left: [Float], _ right: [Float], budget: inout Int, lm: Int,
@@ -208,7 +216,11 @@ struct BandEncoder {
     private mutating func encodeStereo(_ left: [Float], _ right: [Float], bits: Int, lm: Int, blocks: Int,
                                        intensity: Bool, amplitudes: (Float,Float)) {
         if left.count == 1 { mono(left,bits: bits,lm: lm,blocks: blocks); mono(right,bits: bits,lm: lm,blocks: blocks); return }
+        #if FixedPoint
+        let raw = CELTFixedMath.partitionAngle(left,right,stereo: true)
+        #else
         let raw = measureAngle(zip(left,right).map(+),zip(left,right).map(-))
+        #endif
         let norm = 1e-15 + (1e-15+amplitudes.0*amplitudes.0+amplitudes.1*amplitudes.1).squareRoot()
         let weight = (amplitudes.0/norm,amplitudes.1/norm)
         if intensity || angleLevels(count: left.count,budget: bits,lm: lm,stereo: true) == 1 {

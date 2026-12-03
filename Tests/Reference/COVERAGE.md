@@ -109,6 +109,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-stereo-allocation.c` follows 512 frames of stereo savings, allocation trim, pulse spreading, tap selection and high-frequency history, including correlated and inverted channels.
 
+`fixed-pvq.c` records all signed pulse positions and both split angles on 1,024 vectors from 2 to 176 bins, including silence, small signals, and inverted stereo.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.
