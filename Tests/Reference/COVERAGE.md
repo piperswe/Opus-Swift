@@ -82,6 +82,8 @@ Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`
 
 Full mode replays `fuzz_encoder_settings(5, 40)` from seed 42 independently of the other encoder test groups. Each of the 200 records in `encoder-settings.txt` and `dred-encoder-settings.txt` contains the fingerprint of one configuration, followed by the number of random draws the C decoder used for redundancy recovery. Using that count keeps the next PCM input and settings reproducible even when the encoders include DRED on different frames. To regenerate the records, run `python3 Tests/Reference/encoder-settings.py BUILT_REFERENCE` against the default or DRED-enabled scalar reference. The full verification command compares both regenerated files.
 
+The DRED settings driver links the scalar neural kernels explicitly. Both macOS arm64 and Linux x86-64 produce SHA-256 `837ad1b1d4b09d5dad62abfffc7f147cba13759829bd5ad95cad48eb56cdfb99` for the DRED fixture.
+
 The first three DRED settings match for all 7,686 packets and final ranges, including the 8 kHz mono, 64 kbit/s, 5 ms CELT packet at sample 5960. The independent `silence-transition.c` corpus compares 300 packets and ranges across four transitions from silence to seeded noise in each arithmetic configuration. The next difference in the expanded settings sequence occurs in the first packet of the fourth configuration, a 60 ms mono speech frame at 8 kHz. Later configurations can also differ in which packets carry enough redundancy for recovery. The settings fingerprints track the input controls. Packet and final-range comparisons for the dedicated DRED corpus are described below.
 
 ### Encoder regression cases

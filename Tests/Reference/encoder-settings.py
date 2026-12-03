@@ -43,8 +43,13 @@ def main():
         path = Path(directory)
         (path / "controls.c").write_text(driver)
         includes = ["-I" + str(reference / name) for name in (".", "tests", "include", "silk", "celt", "dnn")]
-        subprocess.run([os.environ.get("CC", "clang"), "-O2", "-DHAVE_CONFIG_H",
-                        *includes, "controls.c", str(reference / ".libs/libopus.a"), "-lm", "-o", "controls"],
+        compiler = [os.environ.get("CC", "clang"), "-O2", "-ffp-contract=off", "-DHAVE_CONFIG_H", *includes]
+        objects = []
+        if "#define ENABLE_DRED 1" in (reference / "config.h").read_text():
+            subprocess.run([*compiler, "-DDISABLE_NEON", "-U__SSE2__", "-U__AVX__", "-c",
+                            str(reference / "dnn/nnet_default.c"), "-o", "scalar.o"], cwd=path, check=True)
+            objects.append("scalar.o")
+        subprocess.run([*compiler, "controls.c", *objects, str(reference / ".libs/libopus.a"), "-lm", "-o", "controls"],
                        cwd=path, check=True)
         subprocess.run([str(path / "controls")], check=True)
 
