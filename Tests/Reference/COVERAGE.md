@@ -93,6 +93,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `unvoiced.c` generates 24 consecutive 20 ms frames at 16 kHz for each channel count, bitrate mode, and complexity endpoint. The seed is 42 and the target rate is 24 kbit/s per channel. `testWidebandSpeechAgainstScalarReference` checks every packet byte and final range in the 192-record fixture (SHA-256 `7a77de3309f0bd57374cc7e68e5d7abc23867114d1bcbcb61fb9ba2be6ed0e31`). `testFirstForcedSpeechPacketAgainstReference` also checks the first 48 kHz SILK frame of the separate transition corpus.
 
+`pitch-search.c` runs the three-stage pitch estimator on 720 successive 10 and 20 ms frames at 8, 12 and 16 kHz. `PitchSearchTests` compares voiced and unvoiced decisions, lag and contour indices, individual subframe periods, and normalized correlation. The input alternates silence, noise and a changing periodic signal, and feeds each preceding result into the next frame.
+
 `input-fade.c` calls the scalar release gain and stereo window functions directly. `testCELTInputFadesAgainstReference` checks the float sample bit patterns for 80 frames across all five API sample rates, both channel counts, and all four CELT frame durations.
 
 ## Tonality analysis
