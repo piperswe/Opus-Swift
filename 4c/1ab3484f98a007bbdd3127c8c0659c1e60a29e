@@ -1,0 +1,40 @@
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_49d696a65ca8bc 30-43
+Tests/OpusTests/TonalityTests.swift
+  s_321ba37b581bb5::t_aa74c0daa014c1 30-32
+  s_321ba37b581bb5::t_15840ad5f3ab38 1-29,33-37
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_aa74c0daa014c1 86-89
+Sources/Opus/Analysis/TonalityAnalysis.swift
+  s_321ba37b581bb5::t_50c6ac9719c893 1-310
+Sources/Opus/Analysis/TonalityNetwork.swift
+  s_321ba37b581bb5::t_2238d0bd3e63fd 1-35
+Sources/Opus/Analysis/TonalityTables.swift
+  s_321ba37b581bb5::t_5d07494fcb6351 1-524
+Sources/Opus/CELT/BandMath.swift
+  s_321ba37b581bb5::t_8e06b71cd18bf7 17,19
+Sources/Opus/CELT/Transforms.swift
+  s_321ba37b581bb5::t_90893ecab7d5aa 20,46
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_0731c6f5563867 29,144,156,160-163,166,168,205,234,261-273,290,304,347,356-360,388-398,688,690,731-732,793,795,797
+Tests/OpusTests/Fixtures/tonality.txt
+  s_321ba37b581bb5::t_7e25820b1416a0 1-600
+Tests/Reference/tonality.c
+  s_321ba37b581bb5::t_bb5e95d007cdd6 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c1ab3484f98a007bbdd3127c8c0659c1e60a29e",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
