@@ -1,0 +1,29 @@
+Sources/Opus/CELT/EncoderAllocation.swift
+  s_321ba37b581bb5::t_135e838d1fc471 22-31,38,44-81,114,122-123,131-137,142
+Tests/OpusTests/Fixtures/fixed-stereo-allocation.txt
+  s_321ba37b581bb5::t_b3a87dcc0a85c8 1-512
+Tests/Reference/fixed-stereo-allocation.c
+  s_321ba37b581bb5::t_b3a87dcc0a85c8 1-43
+Tests/OpusTests/FixedAllocationTests.swift
+  s_321ba37b581bb5::t_f24ff927c9e1c6 7-44
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_c397a6c6ad7c5e 110-111
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_0aad305d44160f 27-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ceefc5fe580747fcd4acfce0b4a8ed10116be877",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
