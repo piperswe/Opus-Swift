@@ -1,0 +1,54 @@
+Tests/Reference/surround-client.c
+  s_321ba37b581bb5::t_508f5bdcbc8c22 31-39
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_508f5bdcbc8c22 27-29
+  s_321ba37b581bb5::t_f955afb0ab4f8f 30-32
+Sources/Opus/SurroundAnalysis.swift
+  s_321ba37b581bb5::t_be13500a3f4783 1-124
+Native/Sources/CExports/MultistreamEncoder.swift
+  s_321ba37b581bb5::t_444dff2a24be1e 36
+Sources/Opus/CELT/Allocation.swift
+  s_321ba37b581bb5::t_b2514d4c2ba4dd 31,97
+Sources/Opus/CELT/BandEncoder.swift
+  s_321ba37b581bb5::t_20b45827a1f7c8 75-76,81-92,96,156,167,169,210-213,215,222,225-227,229,236
+Sources/Opus/CELT/CoarseEnergy.swift
+  s_321ba37b581bb5::t_c844d9c00fd341 10,17,34,44
+Sources/Opus/CELT/EncoderAllocation.swift
+  s_321ba37b581bb5::t_42f66c5f44543e 31,61
+Sources/Opus/CELT/SpectralAnalysis.swift
+  s_321ba37b581bb5::t_51a0d544322e00 13,35,66
+Sources/Opus/CELT/VariableBitrate.swift
+  s_321ba37b581bb5::t_f973c3d4755a27 23-24,39,44,47-48
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_242e613d6025f5 58-59,184,398,445,458,460-472,548,635,668,687-688,708-710,712-713,727,750,770-771,793,806,825,913,986
+Sources/Opus/MultistreamEncoder.swift
+  s_321ba37b581bb5::t_51cac0a443ca80 11,34,69,77,84,142,146-149,151-152,154,162-163,168,171-191,198,200,204,222,230-233,240-241,243-249
+Tests/OpusTests/Fixtures/surround-analysis.txt
+  s_321ba37b581bb5::t_4dd0d4ce37adc2 1-30
+Tests/OpusTests/Fixtures/surround-packets.txt
+  s_321ba37b581bb5::t_e0da06579a1846 1-40
+Tests/OpusTests/SurroundAnalysisTests.swift
+  s_321ba37b581bb5::t_d0db39fd7c688f 1-58
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_a47157850037fa 78-79
+Tests/Reference/surround-analysis.c
+  s_321ba37b581bb5::t_8fd3598aea3186 1-36
+Tests/Reference/surround-packets.c
+  s_321ba37b581bb5::t_1b8821327217fa 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c42641f93a8cf39175ce94eed760bee3ade9fa99",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
