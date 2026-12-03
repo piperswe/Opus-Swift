@@ -55,6 +55,7 @@ cmp "$tmp/original/weights_blob.bin" "$tmp/port/weights_blob.bin"
 "$cc" "${flags[@]}" Tests/Reference/deep-client.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/reference-deep"
 "$cc" -I"$ref/include" Tests/Reference/deep-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-deep"
 python3 Tests/Reference/compare-speech.py "$tmp" "$bin" "$root/Tests/OpusTests/Fixtures"
+python3 Tests/Reference/check-speech-files.py "$tmp" "$bin"
 "$cc" "${flags[@]}" Tests/Reference/training-reference.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/training"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
     python3 Tests/Reference/encoder-settings.py "$ref" > "$tmp/dred-encoder-settings.txt"

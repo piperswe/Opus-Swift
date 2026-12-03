@@ -21,10 +21,11 @@ struct Biquad {
 }
 
 func openOutput(_ path: String, kind: String) -> FileHandle {
-    guard FileManager.default.createFile(atPath: path,contents: nil), let handle = FileHandle(forWritingAtPath: path) else {
+    let descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
+    guard descriptor >= 0 else {
         abortDemo("Error opening output \(kind) file: \(path)")
     }
-    return handle
+    return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
 }
 
 func readFrame(_ input: FileHandle) throws -> [Float]? {

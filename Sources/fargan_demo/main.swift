@@ -20,8 +20,9 @@ guard args.count == 4, ["-features","-fargan-synthesis","-addlpc"].contains(args
     """)
 }
 guard let input = FileHandle(forReadingAtPath: args[2]) else { fail("Can't open \(args[2])") }
-guard FileManager.default.createFile(atPath: args[3],contents: nil), let output = FileHandle(forWritingAtPath: args[3])
-else { fail("Can't open \(args[3])") }
+let descriptor = open(args[3], O_WRONLY | O_CREAT | O_TRUNC, 0o666)
+guard descriptor >= 0 else { fail("Can't open \(args[3])") }
+let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
 do {
     var analysis = try LPCNetAnalysis(), synth = try FarganSynthesizer(), previous = [[Float]]()
     let mode = args[1], bytes = mode == "-features" ? 320 : 144
