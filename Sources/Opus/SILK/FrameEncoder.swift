@@ -9,6 +9,9 @@ struct SILKFrameEncoder: Sendable {
     var previousMid = [Float]()
     var resamplers = [SILKResampler(), SILKResampler()]
     var activity = [SILKVoiceActivity(), SILKVoiceActivity()]
+    var stereo = SILKStereoAnalysis()
+    var previousIndices = SILKStereoAnalysis.Indices()
+    var previousActivity = 0
     var internalRate = 0
     var inputChannels = 0
 
@@ -86,7 +89,7 @@ struct SILKFrameEncoder: Sendable {
         return Array(history.suffix(16))
     }
 
-    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, budget: Int, fec: Bool) throws -> (UInt8,RangeEncoder) {
+    mutating func encode(_ pcm: [Float], sampleRate: Int, channels: Int, internalRate: Int, complexity: Int, capacity: Int, budget: Int, bitrate: Int, toMono: Bool, fec: Bool) throws -> (UInt8,RangeEncoder) {
         let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
         let duration = pcm.count/channels*1000/sampleRate
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
@@ -99,27 +102,36 @@ struct SILKFrameEncoder: Sendable {
             resamplers[1] = resamplers[0]
             analysisMemory[1] = analysisMemory[0]
         }
+        if channels == 2 && inputChannels != 2 {
+            let mid = stereo.midMemory
+            stereo = SILKStereoAnalysis()
+            stereo.midMemory = mid
+        }
         inputChannels = channels
-        var signals = [[Float]]()
+        var samples = [[Int]]()
         for ch in 0..<channels {
-            let samples = stride(from: ch,to: pcm.count,by: channels).map { index in
+            let channelInput = stride(from: ch,to: pcm.count,by: channels).map { index in
                 Int(Int16(clamping: Int((32768*min(1,max(-1,pcm[index]))).rounded(.toNearestOrEven))))
             }
-            let converted = resamplers[ch].process(samples,from: sampleRate/1000,to: rate,encoding: true)
-            signals.append(converted.map(Float.init))
+            let converted = resamplers[ch].process(channelInput,from: sampleRate/1000,to: rate,encoding: true)
+            samples.append(converted)
         }
+        var indices = SILKStereoAnalysis.Indices(), midOnly = false
+        var rates = [bitrate,0]
         if channels == 2 {
-            for i in 0..<count {
-                let left = Int(signals[0][i]), right = Int(signals[1][i])
-                signals[0][i] = Float((left+right+1) >> 1)
-                signals[1][i] = Float((left-right+1) >> 1)
-            }
+            let analysis = stereo.convert(samples[0], samples[1], rate: rate, bitrate: bitrate,
+                                          activity: previousActivity, toMono: toMono)
+            samples = [analysis.mid, analysis.side]
+            indices = analysis.indices
+            rates = analysis.rates
+            midOnly = analysis.midOnly
+        } else { samples[0] = stereo.mono(samples[0]) }
+        let signals = samples.map { $0.map(Float.init) }
+        let activityLevels = samples.indices.map { ch in
+            activity[ch].analyze(samples[ch],rate: rate).activity
         }
-        let activityLevels = signals.indices.map { ch in
-            activity[ch].analyze(signals[ch].map(Int.init),rate: rate).activity
-        }
+        previousActivity = activityLevels[0]
         var active = activityLevels.map { $0 >= 13 }
-        let midOnly = channels == 2 && (!active[1] || budget*8 < count*3)
         if midOnly { active[1] = false }
         var coder = RangeEncoder(capacity: capacity)
         let hasFEC = fec && previousMid.count == count && previousMid.contains { abs($0)>1 }
@@ -128,8 +140,7 @@ struct SILKFrameEncoder: Sendable {
         }
         if hasFEC {
             if channels == 2 {
-                coder.silkSymbol(12,T.stereo_pred_joint_iCDF)
-                for _ in 0..<2 { coder.silkSymbol(1,T.uniform3_iCDF); coder.silkSymbol(2,T.uniform5_iCDF) }
+                previousIndices.encode(&coder)
                 coder.silkSymbol(1,T.stereo_only_code_mid_iCDF)
             }
             let prior = SILKFrameEncoder()
@@ -138,14 +149,14 @@ struct SILKFrameEncoder: Sendable {
             _ = prior.component(previousMid,channel: 0,rate: rate,gain: gain,active: true,candidate: coefficients,penalty: 1.75,coder: &coder)
         }
         if channels == 2 {
-            coder.silkSymbol(12,T.stereo_pred_joint_iCDF)
-            for _ in 0..<2 { coder.silkSymbol(1,T.uniform3_iCDF); coder.silkSymbol(2,T.uniform5_iCDF) }
+            indices.encode(&coder)
             if !active[1] { coder.silkSymbol(midOnly ? 1 : 0,T.stereo_only_code_mid_iCDF) }
         }
         let coded = midOnly ? 1 : channels
         for ch in 0..<coded {
             let target = signals[ch], coefficients = Self.prediction(target, previous: analysisMemory[ch], rate: rate, complexity: complexity, activity: activityLevels[ch], firstFrame: firstFrame)
-            let limit = coder.tell+(budget*8-3-coder.tell)/(coded-ch)
+            let remaining = budget*8-3-coder.tell
+            let limit = ch == 0 && coded == 2 ? coder.tell + remaining*rates[0]/max(1, rates[0]+rates[1]) : coder.tell+remaining
             var low = max(0,gainIndex[ch]-16), high = 63
             var best: (RangeEncoder,[Float],Int)?
             while low <= high {
@@ -175,6 +186,7 @@ struct SILKFrameEncoder: Sendable {
             coder = best.0; memory[ch] = best.1; gainIndex[ch] = best.2
         }
         for ch in signals.indices { analysisMemory[ch] = Array(signals[ch].suffix(16)) }
+        previousIndices = indices
         previousMid = signals[0]
         return (header,coder)
     }

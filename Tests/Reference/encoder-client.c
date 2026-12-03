@@ -5,21 +5,25 @@
 #include <stdlib.h>
 #include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
+    const int speech = argc == 2 && !strcmp(argv[1], "--speech");
+    if (argc != 1 && !speech) return 2;
+    const int application = speech ? OPUS_APPLICATION_VOIP : OPUS_APPLICATION_RESTRICTED_LOWDELAY;
+    const int bitrate = speech ? 20000 : 96000;
     const int channels = 2, size = opus_encoder_get_size(channels);
     OpusEncoder *state = malloc(size), *copy = malloc(size);
     int error;
-    OpusEncoder *heap = opus_encoder_create(48000, channels, OPUS_APPLICATION_RESTRICTED_LOWDELAY, &error);
+    OpusEncoder *heap = opus_encoder_create(48000, channels, application, &error);
     assert(size > 0 && state && copy && heap && error == OPUS_OK);
-    assert(opus_encoder_init(state,48000,channels,OPUS_APPLICATION_RESTRICTED_LOWDELAY) == OPUS_OK);
+    assert(opus_encoder_init(state,48000,channels,application) == OPUS_OK);
     assert(opus_encoder_ctl(state,OPUS_SET_VBR(0)) == OPUS_OK && opus_encoder_ctl(heap,OPUS_SET_VBR(0)) == OPUS_OK);
-    assert(opus_encoder_ctl(state,OPUS_SET_BITRATE(96000)) == OPUS_OK && opus_encoder_ctl(heap,OPUS_SET_BITRATE(96000)) == OPUS_OK);
+    assert(opus_encoder_ctl(state,OPUS_SET_BITRATE(bitrate)) == OPUS_OK && opus_encoder_ctl(heap,OPUS_SET_BITRATE(bitrate)) == OPUS_OK);
     short pcm[1920];
     unsigned char a[1500], b[1500];
     while (fread(pcm,sizeof(short),1920,stdin)==1920) {
         memcpy(copy,state,size);
         int n = opus_encode(state,pcm,960,a,sizeof(a));
-        assert(n == 240);
+        assert(n == bitrate/400);
         assert(opus_encoder_ctl(state,OPUS_RESET_STATE) == OPUS_OK);
         assert(opus_encode(copy,pcm,960,b,sizeof(b)) == n && !memcmp(a,b,n));
         memcpy(state,copy,size);

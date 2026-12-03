@@ -14,15 +14,6 @@ enum SILKSpectralQuantizer {
         let cost: Int
     }
 
-    private static func adjustedWeight(_ weight: Int, squared: Int) -> Int {
-        let ah = Int32(weight).leadingZeroBitCount-1, bh = Int32(squared).leadingZeroBitCount-1
-        let a = weight << ah, b = squared << bh
-        let inverse = (Int(Int32.max) >> 2)/(b >> 16)
-        let first = (a*inverse) >> 16
-        let error = a - (((b*first) >> 32) << 3)
-        return (first + ((error*inverse) >> 16)) >> (8+ah-bh)
-    }
-
     private static func search(_ input: [Int], weights: [Int], prediction: [Int], tables: [Int],
                                rates: [Int], wide: Bool, mu: Int) -> Path {
         let step = wide ? 9830 : 11796, inverse = wide ? 427 : 356
@@ -124,7 +115,7 @@ enum SILKSpectralQuantizer {
             for i in frequencies.indices {
                 let k = index*order+i, weight = cbWeights[k]
                 residual.append(((frequencies[i]-cb[k]*128)*weight) >> 14)
-                adjusted.append(adjustedWeight(weights[i], squared: weight*weight))
+                adjusted.append(SILKLinearPrediction.divide(weights[i], by: weight*weight, q: 21))
                 let selector = selection[k/2] >> ((i & 1)*4)
                 pred.append(predictors[i+(selector & 1)*(order-1)])
                 tables.append(((selector >> 1) & 7)*9)

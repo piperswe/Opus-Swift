@@ -2,6 +2,18 @@
 // Copyright 2006–2011 Skype Limited. See LICENSE.
 
 enum SILKLinearPrediction {
+    // silk_DIV32_varQ, including the signed residual of the first approximation.
+    static func divide(_ numerator: Int, by denominator: Int, q: Int) -> Int {
+        let ah = UInt32(abs(numerator)).leadingZeroBitCount-1
+        let bh = UInt32(abs(denominator)).leadingZeroBitCount-1
+        let a = numerator << ah, b = denominator << bh
+        let inverse = (Int(Int32.max) >> 2)/(b >> 16)
+        let first = (a*inverse) >> 16
+        let error = Int(Int32(truncatingIfNeeded: a - (((b*first) >> 32) << 3)))
+        let refined = first + ((error*inverse) >> 16)
+        return Int(Int32(clamping: refined >> (29+ah-bh-q)))
+    }
+
     /// Reciprocal refinement in the Q domain used by SILK's reflection-coefficient recursion.
     static func reciprocal(_ gain: Int32, outputQ: Int) -> Int32 {
         let headroom = gain.leadingZeroBitCount - 1
