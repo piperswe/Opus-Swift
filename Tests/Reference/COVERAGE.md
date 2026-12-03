@@ -91,6 +91,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `pitch-filter.c` calls the release pitch and noise-shaping analyses for 528 frames at all 11 complexity settings. `PitchAnalysisTests` compares every whitened sample, the prediction gain and the unvoiced quantization offset. The same fixture varies target bitrate, band quality, activity and rate control. It checks the target SNR, warped and unwarped shaping gains, residual-energy gain limits, absolute and differential gain symbols, and the reconstructed gain for every subframe. The release scalar and delayed-decision quantizers then encode these frames with continuous filter state. Swift compares every unvoiced pulse and winning dither seed, including changes between one, two, three and four candidates.
 
+`unvoiced.c` generates 24 consecutive 20 ms frames at 16 kHz for each channel count, bitrate mode, and complexity endpoint. The seed is 42 and the target rate is 24 kbit/s per channel. `testWidebandSpeechAgainstScalarReference` checks every packet byte and final range in the 192-record fixture (SHA-256 `7a77de3309f0bd57374cc7e68e5d7abc23867114d1bcbcb61fb9ba2be6ed0e31`). `testFirstForcedSpeechPacketAgainstReference` also checks the first 48 kHz SILK frame of the separate transition corpus.
+
 ## Tonality analysis
 
 `tonality.c` exercises the release classifier at 16, 24 and 48 kHz in mono and stereo, changing frame length between 2.5, 5, 10 and 20 ms. `TonalityTests` checks 600 frames of silence, noise and periodic PCM. Each valid result must agree on detected bandwidth and rounded speech probabilities. The absolute tolerance for the three floating-point probability values is 0.00005.

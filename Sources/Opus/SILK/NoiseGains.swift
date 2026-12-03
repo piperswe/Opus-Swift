@@ -194,11 +194,10 @@ extension SILKNoiseGains {
         return base+(base >> 7)*(fraction+((fraction*(128-fraction) * -174) >> 16))
     }
 
-    static func quantize(_ gainsQ16: [Int], previous: Int, conditional: Bool, multiplierQ8: Int = 256) -> Quantized {
+    static func quantize(_ gainsQ16: [Int], previous: Int, conditional: Bool) -> Quantized {
         var result = Quantized(), last = previous
         for (k, gain) in gainsQ16.enumerated() {
-            let scaled = multiplierQ8 == 256 ? gain : min(Int(Int32.max), ((gain*multiplierQ8) >> 16) << 8)
-            let log = SILKVoiceActivity.logQ7(scaled)
+            let log = SILKVoiceActivity.logQ7(gain)
             var index = ((65536*63/(86*128/6))*(log-2090)) >> 16
             if index < last { index += 1 }
             index = min(63, max(0, index))
