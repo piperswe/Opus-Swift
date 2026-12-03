@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install reference build utilities
-        run: apt-get update -qq && apt-get install -y -qq make python3
+        run: apt-get update -qq && apt-get install -y -qq ca-certificates curl make python3
       - name: Fetch and verify the upstream inputs
         run: |
           curl -fsSL --retry 3 https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz -o "$RUNNER_TEMP/opus.tar.gz"
