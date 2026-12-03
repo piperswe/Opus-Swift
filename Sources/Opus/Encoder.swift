@@ -534,9 +534,9 @@ extension OpusEncoder {
 
     @_spi(CCompatibility) public static var storageWords: Int {
         #if DRED
-        return CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
+        return (2*SILKResampler.encoderStorageWords+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321+1+RedundancyEncoder.storageWords
         #else
-        return CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
+        return (2*SILKResampler.encoderStorageWords+2)+CELTPrefilter.storageWords+26+84+240+2+32+2+384+321
         #endif
     }
 
@@ -556,6 +556,8 @@ extension OpusEncoder {
         data.append(delayedIntra.bitPattern)
         for a in [energyError,energies,overlap[0],overlap[1],emphasis] { data += a.map(\.bitPattern) }
         data += prefilter.archive()
+        data += [UInt32(speech.internalRate),UInt32(speech.inputChannels)]
+        for sampler in speech.resamplers { data += sampler.encoderState() }
         data += speech.memory.flatMap { $0 }.map(\.bitPattern)
         data += speech.gainIndex.map(UInt32.init)
         data += delay.map(\.bitPattern)
@@ -603,6 +605,11 @@ extension OpusEncoder {
         }
         energyError = floats(42); energies = floats(42); overlap = [floats(120),floats(120)]; emphasis = floats(2)
         prefilter = CELTPrefilter(words+cursor); cursor += CELTPrefilter.storageWords
+        speech.internalRate = Int(words[cursor]); speech.inputChannels = Int(words[cursor+1]); cursor += 2
+        for channel in speech.resamplers.indices {
+            speech.resamplers[channel].restoreEncoderState(words+cursor)
+            cursor += SILKResampler.encoderStorageWords
+        }
         speech.memory = [floats(16),floats(16)]
         speech.gainIndex = [Int(words[cursor]),Int(words[cursor+1])]; cursor += 2
         delay = Array(floats(384).prefix(delay.count))

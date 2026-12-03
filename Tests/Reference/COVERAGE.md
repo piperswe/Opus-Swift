@@ -57,6 +57,10 @@ The separate encoder regression cases in `tests/opus_encode_regressions.c` still
 
 `verify-custom.sh FEATURE_REFERENCE NATIVE_BIN` cross-decodes both encoders with both decoders using the release headers, validates entropy ranges, and verifies independent state copies. `custom.bit` contains the first record produced by `custom-client.c -e 44100 2 256` against the optional floating-point reference. `custom.pcm` and `custom-fixed.pcm` are the floating- and fixed-point C decodes of that record. `reference-fixed.pcm` contains the same transition-corpus samples as `reference.pcm`, decoded by fixed-point C. `fixed-transforms.c` writes the deterministic FFT and MDCT hashes in `fixed-transforms.txt` using the scalar fixed-point release build.
 
+## SILK encoder resampling
+
+`resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.
+
 ## Neural fixtures
 
 `model-fixtures.py` splits the upstream `dump_weights_blob` output at its model boundaries. The three `weights.bin` resources retain the release record headers, tensor data and padding. The script also packs the loss-generator arrays from `dnn/lossgen_data.c`. `verify-neural.sh` compares the concatenated weights byte for byte against the release utility.

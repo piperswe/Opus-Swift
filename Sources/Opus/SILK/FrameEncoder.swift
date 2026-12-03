@@ -6,6 +6,9 @@ struct SILKFrameEncoder: Sendable {
     var memory = Array(repeating: [Float](repeating: 0,count: 16),count: 2)
     var gainIndex = [10,10]
     var previousMid = [Float]()
+    var resamplers = [SILKResampler(), SILKResampler()]
+    var internalRate = 0
+    var inputChannels = 0
 
     // Select a stable first-stage line spectral frequency codebook entry by its
     // prediction error on this frame. The residual quantizer feeds reconstructed
@@ -89,19 +92,26 @@ struct SILKFrameEncoder: Sendable {
         let rate = min(internalRate,sampleRate/1000), count = pcm.count/channels*rate*1000/sampleRate
         let duration = pcm.count/channels*1000/sampleRate
         let header = UInt8((rate == 16 ? 64 : (rate == 12 ? 32 : 0))+(duration == 20 ? 8 : 0)+(channels-1)*4)
-        var signals = Array(repeating: [Float](),count: channels)
-        for i in 0..<count {
-            let start = i*sampleRate/(1000*rate), end = (i+1)*sampleRate/(1000*rate)
-            func average(_ ch: Int) -> Float {
-                var sum: Float = 0
-                for j in start..<end { sum += min(1,max(-1,pcm[j*channels+ch])) }
-                return 32768*sum/Float(end-start)
+        if self.internalRate != rate {
+            resamplers = [SILKResampler(), SILKResampler()]
+            self.internalRate = rate
+        } else if inputChannels == 1 && channels == 2 {
+            resamplers[1] = resamplers[0]
+        }
+        inputChannels = channels
+        var signals = [[Float]]()
+        for ch in 0..<channels {
+            let samples = stride(from: ch,to: pcm.count,by: channels).map { index in
+                Int(Int16(clamping: Int((32768*min(1,max(-1,pcm[index]))).rounded(.toNearestOrEven))))
             }
-            let left = average(0)
-            if channels == 1 { signals[0].append(left) }
-            else {
-                let right = average(1)
-                signals[0].append((left+right)*0.5); signals[1].append((left-right)*0.5)
+            let converted = resamplers[ch].process(samples,from: sampleRate/1000,to: rate,encoding: true)
+            signals.append(converted.map(Float.init))
+        }
+        if channels == 2 {
+            for i in 0..<count {
+                let left = Int(signals[0][i]), right = Int(signals[1][i])
+                signals[0][i] = Float((left+right+1) >> 1)
+                signals[1][i] = Float((left-right+1) >> 1)
             }
         }
         var active = signals.map { $0.contains { abs($0)>1 } }

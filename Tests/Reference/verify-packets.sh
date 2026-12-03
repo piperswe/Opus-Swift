@@ -15,6 +15,9 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 "${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/corpus.c "$ref/.libs/libopus.a" -lm -o "$tmp/corpus"
+"${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/include" -I"$ref/silk" -I"$ref/celt" Tests/Reference/resampler.c "$ref/.libs/libopus.a" -lm -o "$tmp/resampler"
+"$tmp/resampler" > "$tmp/resampler.txt"
+cmp Tests/OpusTests/Fixtures/encoder-resampler.txt "$tmp/resampler.txt"
 "$tmp/corpus" "$tmp/corpus.pcm" "$tmp/corpus.bit"
 "${CC:-clang}" -ffp-contract=off -I"$ref/include" Tests/Reference/packet-client.c "$ref/.libs/libopus.a" -lm -o "$tmp/reference"
 "${CC:-clang}" -ffp-contract=off -INative/Sources/OpusC/include Tests/Reference/packet-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/port"
