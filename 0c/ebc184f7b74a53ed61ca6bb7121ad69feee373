@@ -1,0 +1,39 @@
+Tests/Reference/verify-custom.sh
+  s_321ba37b581bb5::t_cb3163efa0fb82 9-16
+README.md
+  s_321ba37b581bb5::t_cb3163efa0fb82 11,13
+Sources/Opus/CELT/Pitch.swift
+  s_321ba37b581bb5::t_59a6395765d572 11-25,75,83-91
+Tests/Reference/compare-custom.py
+  s_321ba37b581bb5::t_cb3163efa0fb82 16,20-32,42
+Tests/OpusTests/Fixtures/transforms-8000-80.txt
+  s_321ba37b581bb5::t_78d495609e0a18 1-12
+Tests/OpusTests/Fixtures/transforms-44100-256.txt
+  s_321ba37b581bb5::t_78d495609e0a18 1-8
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_cb3163efa0fb82 118-119
+Tests/OpusTests/Fixtures/transforms-96000-960.txt
+  s_321ba37b581bb5::t_78d495609e0a18 1-12
+Sources/Opus/CELT/Transforms.swift
+  s_321ba37b581bb5::t_cb3163efa0fb82 147-149,151
+Tests/OpusTests/TransformsTests.swift
+  s_321ba37b581bb5::t_fbcaaf3f8647b8 16-28,36,43-44,46
+Tests/Reference/fixed-transforms.c
+  s_321ba37b581bb5::t_87923ec050a36e 8,21,23-26,28-29,32,41-42,47-48,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0cebc184f7b74a53ed61ca6bb7121ad69feee373",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
