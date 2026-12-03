@@ -1,0 +1,45 @@
+Sources/Opus/CELT/VariableBitrate.swift
+  s_321ba37b581bb5::t_5b2fb9219e6a21 1-56,59-70
+  s_321ba37b581bb5::t_de6b34176b8fd4 57-58
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_de6b34176b8fd4 79-80
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_de6b34176b8fd4 94
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_3314fbb470e967 67
+README.md
+  s_321ba37b581bb5::t_de6b34176b8fd4 5
+  s_321ba37b581bb5::t_3314fbb470e967 62
+Sources/Opus/Analysis/TonalityAnalysis.swift
+  s_321ba37b581bb5::t_447ca2da78f469 5-8,12,61,85,91-92,129-130,171-174,189-190,221,281-298,303,313-319,346-350
+Sources/Opus/CELT/EncoderAllocation.swift
+  s_321ba37b581bb5::t_d079e09b9e28fd 6,30-32,41-51,62
+Sources/Opus/CELT/Prefilter.swift
+  s_321ba37b581bb5::t_ed26f561409293 45,51
+Sources/Opus/CELT/SpectralAnalysis.swift
+  s_321ba37b581bb5::t_637b2da900d0e0 5-6,13,29-30,70,75,85
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_92bdd71e95512f 102-103,151,267,275,281,497-499,569,571-577,599,602,615-618,672,675,715,749,754,759-778,855,865,920,932,1023-1024
+Tests/OpusTests/Fixtures/tonality.txt
+  s_321ba37b581bb5::t_3329a328c005b1 1-600
+Tests/OpusTests/TonalityTests.swift
+  s_321ba37b581bb5::t_8e2d325cf3c825 29-34
+Tests/Reference/tonality.c
+  s_321ba37b581bb5::t_914b8b26c79800 29-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "908a15fd89b2a699373077677dc36d09c8c3b59d",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
