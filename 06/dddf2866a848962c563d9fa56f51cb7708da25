@@ -1,0 +1,35 @@
+Tests/OpusTests/DREDTests.swift
+  s_321ba37b581bb5::t_d47d20fb0c6bf8 84,86-90
+Tests/Reference/dred-duration.c
+  s_321ba37b581bb5::t_d47d20fb0c6bf8 20,31-36
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_d47d20fb0c6bf8 190-191
+README.md
+  s_dd5a509558c044::t_b1e644c41f722c 25,35
+Tests/Reference/COVERAGE.md
+  s_dd5a509558c044::t_fb5418c482d8cc 97,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "06dddf2866a848962c563d9fa56f51cb7708da25",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    },
+    "s_dd5a509558c044": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d20-a852-7f11-ab45-c5de0f01de77",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
