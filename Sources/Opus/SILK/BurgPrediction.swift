@@ -1,33 +1,34 @@
 // Port of silk/float/burg_modified_FLP.c and dnn/burg.c.
 // Copyright 2006–2011 Skype Limited. See LICENSE.
 extension SILKLinearPrediction {
+    static func innerProduct(_ x: [Float], _ left: Int, _ right: Int, _ count: Int) -> Double {
+        // The scalar release groups four products before adding to the accumulator.
+        var sum = 0.0
+        var i = 0
+        while i + 4 <= count {
+            let p0 = Double(x[left+i]) * Double(x[right+i])
+            let p1 = Double(x[left+i+1]) * Double(x[right+i+1])
+            let p2 = Double(x[left+i+2]) * Double(x[right+i+2])
+            let p3 = Double(x[left+i+3]) * Double(x[right+i+3])
+            sum += p0 + p1 + p2 + p3
+            i += 4
+        }
+        while i < count {
+            sum += Double(x[left+i]) * Double(x[right+i])
+            i += 1
+        }
+        return sum
+    }
+
     /// Each block starts with the preceding `order` samples and may have a separate gain.
     static func burg(_ x: [Float], order: Int, blocks: Int, minimumInverseGain: Float) -> ([Float], Float) {
         let length = x.count / blocks
-        func product(_ left: Int, _ right: Int, _ count: Int) -> Double {
-            // The scalar release groups four products before adding to the accumulator.
-            var sum = 0.0
-            var i = 0
-            while i + 4 <= count {
-                let p0 = Double(x[left+i]) * Double(x[right+i])
-                let p1 = Double(x[left+i+1]) * Double(x[right+i+1])
-                let p2 = Double(x[left+i+2]) * Double(x[right+i+2])
-                let p3 = Double(x[left+i+3]) * Double(x[right+i+3])
-                sum += p0 + p1 + p2 + p3
-                i += 4
-            }
-            while i < count {
-                sum += Double(x[left+i]) * Double(x[right+i])
-                i += 1
-            }
-            return sum
-        }
-        let energy = product(0, 0, x.count)
+        let energy = innerProduct(x, 0, 0, x.count)
         let conditioning = Double(Float(1e-5)) * energy
         var first = [Double](repeating: 0, count: order)
         for start in stride(from: 0, to: x.count, by: length) {
             for lag in 1...order {
-                first[lag-1] += product(start, start+lag, length-lag)
+                first[lag-1] += innerProduct(x, start, start+lag, length-lag)
             }
         }
         var last = first
@@ -79,7 +80,7 @@ extension SILKLinearPrediction {
             if newGain <= minimum {
                 var residual = energy
                 for start in stride(from: 0, to: x.count, by: length) {
-                    residual -= product(start, start, order)
+                    residual -= innerProduct(x, start, start, order)
                 }
                 return (ar.map { Float(-$0) }, Float(residual*minimum))
             }

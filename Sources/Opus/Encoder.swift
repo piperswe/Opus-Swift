@@ -781,7 +781,7 @@ extension OpusEncoder {
             data.append(UInt32(buffer.lastDuration))
         }
         data += speech.frameSeeds.map(UInt32.init)
-        data.append(speech.previousMidOnly ? 1 : 0)
+        data.append(UInt32(speech.previousMidOffset << 1) | (speech.previousMidOnly ? 1 : 0))
         data += speech.gainIndex.map(UInt32.init)
         data += delay.map(\.bitPattern)
         data += repeatElement(0,count: 384-delay.count)
@@ -861,7 +861,8 @@ extension OpusEncoder {
             cursor += 1
         }
         speech.frameSeeds = [Int(words[cursor]),Int(words[cursor+1])]
-        speech.previousMidOnly = words[cursor+2] != 0
+        speech.previousMidOnly = words[cursor+2]&1 != 0
+        speech.previousMidOffset = Int(words[cursor+2] >> 1)
         cursor += 3
         speech.gainIndex = [Int(words[cursor]),Int(words[cursor+1])]; cursor += 2
         delay = Array(floats(384).prefix(delay.count))
