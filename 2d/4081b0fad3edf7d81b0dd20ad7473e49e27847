@@ -1,0 +1,38 @@
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_df4da1596bcdcc 16-18,23,102-111,114,155,193,204,230-232,236-252,255,286-288,313,331-344,354,356-359
+  s_321ba37b581bb5::t_8afd7ddd4a2a3a 233-235,362
+Sources/Opus/SILK/NoiseGains.swift
+  s_321ba37b581bb5::t_df4da1596bcdcc 207-215
+Sources/Opus/SILK/Synthesis.swift
+  s_321ba37b581bb5::t_df4da1596bcdcc 106
+Sources/Opus/SILK/EncodedFrame.swift
+  s_321ba37b581bb5::t_df4da1596bcdcc 1-69
+README.md
+  s_321ba37b581bb5::t_6589e16c7bd731 5
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_98dbaf526a59e0 430-442,447-448,456,461,486-487,489,874,876,878,929,937-940,1033,1043-1048
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_70e79cfbfe5f9d 12-17,26
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_40c6c4e1db3023 28-29
+Tests/Reference/speech-corpus.c
+  s_321ba37b581bb5::t_3900adab8efc7e 6,14-15,25-31,41,44-49,53
+Tests/Reference/verify-packets.sh
+  s_321ba37b581bb5::t_8a1ed347b7db0d 47-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2d4081b0fad3edf7d81b0dd20ad7473e49e27847",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
