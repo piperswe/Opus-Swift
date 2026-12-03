@@ -1,0 +1,42 @@
+Sources/Opus/CELT/CoarseEnergy.swift
+  s_321ba37b581bb5::t_c2e9fbc4398718 18-20,22,26-33,39,55,58-64,68
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_1e1cc526059a8e 100-101
+README.md
+  s_321ba37b581bb5::t_1e1cc526059a8e 5
+Sources/Opus/CELT/Geometry.swift
+  s_321ba37b581bb5::t_275be96c390cbb 35-38,54
+Sources/Opus/Encoder.swift
+  s_321ba37b581bb5::t_275be96c390cbb 759-779,783-788,791-798,805,815-817,819,821-825,830
+  s_321ba37b581bb5::t_c2e9fbc4398718 848-850,852,856-859,862,881-885,888,1035-1046
+Sources/Opus/CELT/FixedMath.swift
+  s_321ba37b581bb5::t_275be96c390cbb 42-67
+Tests/OpusTests/FixedTransformTests.swift
+  s_321ba37b581bb5::t_4ecaa205b61ca7 7-72
+Tests/OpusTests/Fixtures/fixed-band-energy.txt
+  s_321ba37b581bb5::t_d1728b1e2fc9e9 1-192
+Tests/OpusTests/Fixtures/fixed-coarse-energy.txt
+  s_321ba37b581bb5::t_6af89309c074ef 1-256
+Tests/Reference/fixed-band-energy.c
+  s_321ba37b581bb5::t_a225b8c55b9719 1-37
+Tests/Reference/fixed-coarse-energy.c
+  s_321ba37b581bb5::t_e04faf27ef5792 1-38
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_02863f24fd29ff 17-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14037f956c98c578b89d5c63683b0c52b073934a",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
