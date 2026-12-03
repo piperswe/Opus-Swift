@@ -1,0 +1,41 @@
+README.md
+  s_321ba37b581bb5::t_1f8ee44d4e1ae6 7,32
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_1f8ee44d4e1ae6 116-117
+Sources/Opus/CELT/InputFade.swift
+  s_321ba37b581bb5::t_7e8d805390a39a 15-45,78
+Tests/OpusTests/EncoderModeTests.swift
+  s_321ba37b581bb5::t_f6aeee7b322986 7-12
+Tests/OpusTests/EncoderTests.swift
+  s_321ba37b581bb5::t_665d3d3234c631 6-11,27,67,116,128
+Tests/OpusTests/Fixtures/fixed-input-fade.txt
+  s_321ba37b581bb5::t_23cb7c173df9b0 1-80
+Tests/Reference/cross-decode.sh
+  s_321ba37b581bb5::t_f2c1a6f83c5f5f 19
+Tests/Reference/encoder-parity.py
+  s_321ba37b581bb5::t_064bc0ca92cc98 61-64
+Tests/Reference/input-fade.c
+  s_321ba37b581bb5::t_fe40bb2c14d5eb 15,18,20,23-26,28,30-38,42-45,47
+Tests/Reference/linux.sh
+  s_321ba37b581bb5::t_e79c0a9098ae30 43
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_6803ab52536108 27-29,56-65
+Tests/Reference/verify.sh
+  s_321ba37b581bb5::t_0ef886a5725e93 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fe728942b09ad673191728bfc3d7909304ffba9f",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
