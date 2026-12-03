@@ -111,6 +111,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-pvq.c` records all signed pulse positions and both split angles on 1,024 vectors from 2 to 176 bins, including silence, small signals, and inverted stereo.
 
+`fixed-width.c` replays stereo-width smoothing across silence, correlated stereo, and panned noise. The Swift test verifies all five state words and restores a copy before each of 720 frames.
+
 The fixed-point CELT packet checks exercise 48 kHz mono and stereo at 96 kbit/s. The 19,512-packet CBR, constrained-VBR and VBR matrix compares all four frame sizes at complexities 0, 5, and 10, including the final range of each packet. `fixed-pitch.c` also compares the whitened pitch signal, both pitch searches, and the octave-corrected gain on 384 standard and custom frames.
 
 `check-fixed-loss.py` compares every 48 kHz PCM sample from both decoders on 32 CELT streams, including isolated losses, consecutive losses, the transition from pitch to noise concealment, and return to received packets.

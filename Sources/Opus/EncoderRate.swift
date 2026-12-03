@@ -68,8 +68,55 @@ struct EncoderRate {
 }
 
 struct StereoWidth {
+    #if FixedPoint
+    private var xx = 0, xy = 0, yy = 0, smoothed = 0, peak = 0
+    var words: [UInt32] { [xx, xy, yy, smoothed, peak].map { UInt32(truncatingIfNeeded: $0) } }
+    init() {}
+    init(restoring words: UnsafePointer<UInt32>) {
+        xx = Int(words[0]); xy = Int(words[1]); yy = Int(words[2])
+        smoothed = Int(words[3]); peak = Int(words[4])
+    }
+
+    mutating func measure(_ pcm: [Float], frameRate: Int) -> Float {
+        var left = 0, cross = 0, right = 0
+        for i in stride(from: 0, to: pcm.count-7, by: 8) {
+            var a = 0, b = 0, c = 0
+            for j in stride(from: i, to: i+8, by: 2) {
+                let x = SILKFrameEncoder.sample(pcm[j]), y = SILKFrameEncoder.sample(pcm[j+1])
+                a += (x*x) >> 2
+                b += (x*y) >> 2
+                c += (y*y) >> 2
+            }
+            left += a >> 10
+            cross += b >> 10
+            right += c >> 10
+        }
+        let alpha = 32767-25*32767/max(50, frameRate)
+        xx = max(0, xx+((alpha*(left-xx)) >> 15))
+        xy = max(0, xy+((alpha*(cross-xy)) >> 15))
+        yy = max(0, yy+((alpha*(right-yy)) >> 15))
+        if max(xx, yy) > 210 {
+            let l = CELTFixedMath.squareRoot(xx), r = CELTFixedMath.squareRoot(yy)
+            xy = min(xy, l*r)
+            let correlation = CELTFixedPitch.fractionalDivide(xy, 1+l*r) >> 16
+            let ql = CELTFixedMath.squareRoot(l), qr = CELTFixedMath.squareRoot(r)
+            let difference = 32767*abs(ql-qr)/(1+ql+qr)
+            let width = (CELTFixedMath.squareRoot((1 << 30)-correlation*correlation)*difference) >> 15
+            smoothed += (width-smoothed)/frameRate
+            peak = max(peak-655/frameRate, smoothed)
+        }
+        return Float(min(32767, 20*peak))/32768
+    }
+    #else
     var xx: Float = 0, xy: Float = 0, yy: Float = 0
     var smoothed: Float = 0, peak: Float = 0
+
+    var words: [UInt32] { [xx, xy, yy, smoothed, peak].map(\.bitPattern) }
+    init() {}
+    init(restoring words: UnsafePointer<UInt32>) {
+        xx = Float(bitPattern: words[0]); xy = Float(bitPattern: words[1]); yy = Float(bitPattern: words[2])
+        smoothed = Float(bitPattern: words[3]); peak = Float(bitPattern: words[4])
+    }
 
     mutating func measure(_ pcm: [Float], frameRate: Int) -> Float {
         var left: Float = 0, cross: Float = 0, right: Float = 0
@@ -101,4 +148,5 @@ struct StereoWidth {
         }
         return min(1, 20*peak)
     }
+    #endif
 }

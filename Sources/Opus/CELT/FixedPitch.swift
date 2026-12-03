@@ -3,7 +3,7 @@
 enum CELTFixedPitch {
     private typealias F = CELTFixedMath
 
-    private static func fractionalDivide(_ numerator: Int, _ denominator: Int) -> Int {
+    static func fractionalDivide(_ numerator: Int, _ denominator: Int) -> Int {
         let shift = F.integerLog(denominator)-29
         let a = numerator >> shift, b = denominator >> shift
         let reciprocal = (F.reciprocal((b+32768) >> 16)+4) >> 3

@@ -439,8 +439,15 @@ public struct OpusEncoder: Sendable {
         default: inputBand = .full
         }
         let equivalent = control.equivalent(channels: codedChannels)
+        #if FixedPoint
+        let widthQ15 = Int(width*32768)
+        let voiceThreshold = (((32767-widthQ15)*64000) >> 15)+((widthQ15*44000) >> 15)
+        let musicThreshold = (((32767-widthQ15)*10000) >> 15)+((widthQ15*10000) >> 15)
+        #else
         let voiceThreshold = Int((1-width)*64000+width*44000)
-        var modeThreshold = 10000 + ((voiceEstimate*voiceEstimate*(voiceThreshold-10000)) >> 14)
+        let musicThreshold = 10000
+        #endif
+        var modeThreshold = musicThreshold + ((voiceEstimate*voiceEstimate*(voiceThreshold-musicThreshold)) >> 14)
         if application == .voice { modeThreshold += 8000 }
         if let previousMode { modeThreshold += previousMode == .celt ? -4000 : 4000 }
         var preferSpeech = equivalent < modeThreshold
@@ -1098,7 +1105,7 @@ extension OpusEncoder {
         data += [UInt32(speech.internalRate),UInt32(speech.inputChannels),UInt32(lastCodedHeader.map { Int($0.toc)+1 } ?? 0)]
         for sampler in speech.resamplers { data += sampler.encoderState() }
         for detector in speech.activity { data += detector.state() }
-        data += [stereoWidth.xx,stereoWidth.xy,stereoWidth.yy,stereoWidth.smoothed,stereoWidth.peak].map(\.bitPattern)
+        data += stereoWidth.words
         data.append(UInt32(automaticBandwidth?.rawValue ?? 0))
         data += [UInt32(highpassFrequency),UInt32(speech.highpassTarget),UInt32(speech.previousLowBandQuality)]
         data += highpass.words
@@ -1197,8 +1204,8 @@ extension OpusEncoder {
             speech.activity[channel].restore(words+cursor)
             cursor += SILKVoiceActivity.storageWords
         }
-        let width = floats(5)
-        stereoWidth = StereoWidth(xx: width[0], xy: width[1], yy: width[2], smoothed: width[3], peak: width[4])
+        stereoWidth = StereoWidth(restoring: words+cursor)
+        cursor += 5
         automaticBandwidth = OpusBandwidth(rawValue: Int32(words[cursor]))
         cursor += 1
         highpassFrequency = Int(words[cursor]); speech.highpassTarget = Int(words[cursor+1])
