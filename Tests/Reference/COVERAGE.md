@@ -103,6 +103,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-resolution.c` compares the selected time-frequency mapping and every band decision in 512 fixed-point spectra with varying energy distributions, importance weights and bit budgets.
 
+`fixed-dynalloc.c` checks the Q10 depth, budget boost, per-band allocation, importance and spreading weights in 512 mono and stereo trials, including LFE, surround masking and tonality leakage.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

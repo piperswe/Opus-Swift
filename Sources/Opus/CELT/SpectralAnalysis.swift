@@ -16,35 +16,63 @@ struct CELTSpectralAnalysis {
         importance = .init(repeating: 13,count: end)
         spreadWeight = .init(repeating: 32,count: end)
         guard end >= 3 else { return }
-        var noise = [Float](), signal = [Float]()
+        #if FixedPoint
+        typealias Level = Int
+        let unit = 1024
+        func level(_ value: Float) -> Level { Int((value*1024).rounded()) }
+        func stored(_ value: Level) -> Level { Int(Int16(truncatingIfNeeded: value)) }
+        var peak = -32666
+        #else
+        typealias Level = Float
+        let unit: Float = 1
+        func level(_ value: Float) -> Level { value }
+        func stored(_ value: Level) -> Level { value }
+        var peak: Float = -31.9
+        #endif
+        var noise = [Level](), signal = [Level]()
         for i in 0..<end {
+            #if FixedPoint
+            let floor = 64*geometry.logWidths[i]+512+(9-depth)*unit
+                - level(CELTFrameDecoder.means[i])+6*(i+5)*(i+5)
+            #else
             let floor = Float(geometry.logWidths[i])/16+0.5+Float(9-depth)
                 - CELTFrameDecoder.means[i]+0.0062*Float((i+5)*(i+5))
+            #endif
             noise.append(floor)
-            signal.append(max(logEnergy[i],logEnergy[(channels-1)*count+i])-floor)
+            var strength = stored(level(logEnergy[i])-floor)
+            if channels == 2 { strength = stored(max(strength,level(logEnergy[count+i])-floor)) }
+            signal.append(strength)
         }
+        for ch in 0..<channels {
+            for i in 0..<end { peak = stored(max(peak,level(logEnergy[ch*count+i])-noise[i])) }
+        }
+        maximumDepth = Float(peak)/Float(unit)
         var mask = signal
-        for i in 1..<end { mask[i] = max(mask[i],mask[i-1]-2) }
-        for i in (0..<end-1).reversed() { mask[i] = max(mask[i],mask[i+1]-3) }
-        maximumDepth = max(maximumDepth,signal.max() ?? maximumDepth)
-        let floor = max(0,maximumDepth-12)
+        for i in 1..<end { mask[i] = max(mask[i],mask[i-1]-2*unit) }
+        for i in (0..<end-1).reversed() { mask[i] = max(mask[i],mask[i+1]-3*unit) }
+        let floor = max(0,peak-12*unit)
         for i in 0..<end {
-            let smr = signal[i]-max(mask[i],floor)
-            spreadWeight[i] = 32 >> min(5,max(0,-Int(Foundation.floor(0.5+smr))))
+            let smr = stored(signal[i]-max(mask[i],floor))
+            #if FixedPoint
+            let shift = -((max(-5*unit,min(0,smr))+512) >> 10)
+            #else
+            let shift = min(5,max(0,-Int(Foundation.floor(0.5+smr))))
+            #endif
+            spreadWeight[i] = 32 >> shift
         }
         guard !isLFE, capacity >= 30+5*lm else { return }
-        var follower = [Float](repeating: 0,count: count*channels), last = 0
+        var follower = [Level](repeating: 0,count: count*channels), last = 0
         for ch in 0..<channels {
             let base = ch*count
-            var energy = Array(longEnergy[base..<base+end])
-            if lm == 0 { for i in 0..<min(8,end) { energy[i] = max(energy[i],previous[base+i]) } }
+            var energy = longEnergy[base..<base+end].map(level)
+            if lm == 0 { for i in 0..<min(8,end) { energy[i] = max(energy[i],level(previous[base+i])) } }
             follower[base] = energy[0]
             for i in 1..<end {
-                if energy[i] > energy[i-1]+0.5 { last = i }
-                follower[base+i] = min(follower[base+i-1]+1.5,energy[i])
+                if energy[i] > energy[i-1]+unit/2 { last = i }
+                follower[base+i] = min(follower[base+i-1]+3*unit/2,energy[i])
             }
             for i in (0..<last).reversed() {
-                follower[base+i] = min(follower[base+i],follower[base+i+1]+2,energy[i])
+                follower[base+i] = min(follower[base+i],follower[base+i+1]+2*unit,energy[i])
             }
             for i in 0..<end {
                 let range: Range<Int>
@@ -52,38 +80,49 @@ struct CELTSpectralAnalysis {
                 else if i >= end-2 { range = end-3..<end }
                 else { range = i-2..<i+3 }
                 let median = energy[range].sorted()[range.count/2]
-                follower[base+i] = max(follower[base+i], median-1, noise[i])
+                follower[base+i] = max(follower[base+i], median-unit, noise[i])
             }
         }
-        var total = 0
+        var total = 0, capped = false
+        let cap = (2*capacity/3)*64
         for i in bands {
-            var excess: Float
+            var excess: Level
             if channels == 2 {
-                let right = max(follower[count+i], follower[i]-4)
-                let left = max(follower[i], right-4)
-                excess = 0.5*(max(0,logEnergy[i]-left)+max(0,logEnergy[count+i]-right))
-            } else { excess = max(0,logEnergy[i]-follower[i]) }
-            if let surround { excess = max(excess,surround.boosts[i]) }
+                let right = max(follower[count+i], follower[i]-4*unit)
+                let left = max(follower[i], right-4*unit)
+                let sum = max(0,level(logEnergy[i])-left)+max(0,level(logEnergy[count+i])-right)
+                excess = stored(sum/2)
+            } else { excess = stored(max(0,level(logEnergy[i])-follower[i])) }
+            if let surround { excess = max(excess,level(surround.boosts[i])) }
+            #if FixedPoint
+            importance[i] = (13*CELTFixedMath.exp2(min(excess,4*unit))+32768) >> 16
+            #else
             importance[i] = Int(0.5+13*CELTMath.exp2(min(excess,4)))
-            if (!vbr || constrained) && !transient { excess *= 0.5 }
-            if i < 8 { excess *= 2 }
-            if i >= 12 { excess *= 0.5 }
-            if i < leakage.count { excess += Float(leakage[i])/64 }
-            excess = min(4,excess)
+            #endif
+            if capped { continue }
+            if (!vbr || constrained) && !transient { excess /= 2 }
+            if i < 8 { excess = stored(excess*2) }
+            if i >= 12 { excess /= 2 }
+            if i < leakage.count { excess = stored(excess+Level(leakage[i])*unit/64) }
+            excess = min(4*unit,excess)
             let width = channels*(geometry.edges[i+1]-geometry.edges[i]) << lm
             let quantum = min(8*width,max(48,width))
+            #if FixedPoint
+            let boostQ10 = width < 6 ? excess : (width > 48 ? 8*excess : excess*width/6)
+            let boost = boostQ10 >> 10
+            #else
             let boost = width < 6 ? Int(excess) : (width > 48 ? Int(8*excess) : Int(excess*Float(width)/6))
-            if total > (2*capacity/3)*64 && (!vbr || (constrained && !transient)) { continue }
+            #endif
             if (!vbr || (constrained && !transient)) && (total+boost*quantum)/64 > 2*capacity/3 {
-                offsets[i] = max(0,(2*capacity/3)*64-total)
-                // Importance is still used by the time-frequency search in later bands.
-                total = (2*capacity/3)*64+1
-            } else if total <= (2*capacity/3)*64 || (vbr && (!constrained || transient)) {
+                offsets[i] = cap-total
+                total = cap
+                capped = true
+            } else {
                 offsets[i] = boost
                 total += boost*quantum
             }
         }
-        totalBoost = (!vbr || (constrained && !transient)) ? min(total,(2*capacity/3)*64) : total
+        totalBoost = total
     }
 
     static func haar(_ data: inout [Float], step: Int, units: Float = 16384) {
