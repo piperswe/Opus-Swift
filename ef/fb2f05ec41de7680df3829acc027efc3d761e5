@@ -1,0 +1,35 @@
+Sources/Opus/SILK/FixedPitchSearch.swift
+  s_321ba37b581bb5::t_d326c0405105ae 1-123
+Sources/Opus/SILK/PitchSearch.swift
+  s_321ba37b581bb5::t_d326c0405105ae 12,25
+README.md
+  s_321ba37b581bb5::t_5912853d590e55 5-7
+Sources/Opus/SILK/FrameEncoder.swift
+  s_321ba37b581bb5::t_29ac432ee5f787 424-433,440
+Tests/OpusTests/Fixtures/fixed-silk-search.txt
+  s_321ba37b581bb5::t_d38f0c07934a14 1-720
+Tests/OpusTests/PitchSearchTests.swift
+  s_321ba37b581bb5::t_52ad7e64b5dab8 7-17,43-59,64-68
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_2736fbb3685667 118-119
+Tests/Reference/fixed-silk-search.c
+  s_321ba37b581bb5::t_90c00dc32a6855 1-35
+Tests/Reference/verify-fixed.sh
+  s_321ba37b581bb5::t_1994e87d80fbf7 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "effb2f05ec41de7680df3829acc027efc3d761e5",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
