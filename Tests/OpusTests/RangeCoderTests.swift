@@ -1,10 +1,11 @@
 // Adapted from celt/tests/test_unit_entropy.c and test_unit_laplace.c. See LICENSE.
 import XCTest
+import OpusNeural
 @testable import Opus
 
 final class RangeCoderTests: XCTestCase {
     func testUniformIntegersAndRawBits() {
-        var enc = RangeEncoder(capacity: 1_000_000)
+        var enc = RangeEncoder(capacity: 10_000_000)
         for total: UInt32 in 2..<1024 {
             for symbol in 0..<total { enc.encodeUInt(symbol, total: total) }
         }
@@ -73,7 +74,7 @@ final class RangeCoderTests: XCTestCase {
     }
 
     func testLaplace() {
-        var rng = SeededRandom()
+        var rng = DemoRandom(seed: 1)
         var cases = [(3,6000), (0,5800), (-1,5600)]
         for _ in 3..<10_000 { cases.append((Int(rng.next()%15)-7, Int(rng.next()%11000)+5000)) }
         func zero(_ decay: Int) -> Int { 32735 * (16384 - decay) / (16384 + decay) + 1 }
@@ -93,22 +94,23 @@ final class RangeCoderTests: XCTestCase {
 }
 
 extension RangeCoderTests {
-    func testSeededStreamsAndTellAtEachSymbol() {
+    func testSeededUniformAndMixedStreams() {
         let full = ProcessInfo.processInfo.environment["OPUS_FULL_TESTS"] == "1"
-        var random = SeededRandom()
+        var random = DemoRandom(seed: 42)
+        _ = random.next() // The release prints one random value before the first stream.
         for iteration in 0..<(full ? 409600 : 512) {
-            let total = random.next() % (1 << (random.next()%11)) + 10
-            let size = Int(random.next() % (1 << (random.next()%9)))
+            let total = UInt32(random.next() >> (31 - random.next()%11)) + 10
+            let size = random.next() >> (31 - random.next()%9)
             let zeros = random.next()%13 == 0
             var encoder = RangeEncoder(capacity: 10000), positions = [encoder.tellFractional]
             var symbols = [UInt32]()
             for _ in 0..<size {
-                let symbol = zeros ? 0 : random.next()%total
+                let symbol = zeros ? 0 : UInt32(random.next())%total
                 encoder.encodeUInt(symbol,total: total)
                 symbols.append(symbol); positions.append(encoder.tellFractional)
             }
             if random.next().isMultiple(of: 2) {
-                while !encoder.tell.isMultiple(of: 8) { encoder.encodeUInt(random.next()%2,total: 2) }
+                while !encoder.tell.isMultiple(of: 8) { encoder.encodeUInt(UInt32(random.next()%2),total: 2) }
             }
             let bits = encoder.tell
             encoder.finish()
@@ -119,18 +121,16 @@ extension RangeCoderTests {
                     decoder.tellFractional != positions[i+1] { XCTFail("Stream \(iteration), symbol \(i)"); return }
             }
         }
-    }
 
-    func testMixedBinaryCodingMethods() {
-        let full = ProcessInfo.processInfo.environment["OPUS_FULL_TESTS"] == "1"
-        var random = SeededRandom()
+        // The mixed binary methods continue the same random sequence.
         for iteration in 0..<(full ? 409600 : 512) {
             var encoder = RangeEncoder(capacity: 10000), symbols = [(Bool,Int,Int)]()
-            let count = Int(random.next() % (1 << (random.next()%9)))
+            let count = random.next() >> (31 - random.next()%9)
+            let initialTell = encoder.tellFractional
             for _ in 0..<count {
-                let bit = random.next() >> 31 != 0, logp = Int(random.next()%15)+1
+                let bit = random.next() >> 30 != 0, logp = Int(random.next()%15)+1
                 let total = UInt32(1) << logp
-                switch random.next() >> 30 {
+                switch random.next() >> 29 {
                 case 0,1: encoder.encode(bit ? total-1 : 0,bit ? total : total-1,total: total)
                 case 2: encoder.encodeBit(bit,logProbability: logp)
                 default: encoder.encodeSymbol(bit ? 1 : 0,icdf: [1,0],bits: logp)
@@ -139,9 +139,12 @@ extension RangeCoderTests {
             }
             encoder.finish()
             var decoder = RangeDecoder(encoder.buffer[...])
+            if (encoder.tell+7)/8 < encoder.offset || decoder.tellFractional != initialTell {
+                XCTFail("Mixed stream \(iteration) length"); return
+            }
             for (bit,logp,position) in symbols {
                 let value: Bool
-                switch random.next() >> 30 {
+                switch random.next() >> 29 {
                 case 0,1:
                     let total = UInt32(1) << logp
                     value = decoder.decode(total: total) >= total-1

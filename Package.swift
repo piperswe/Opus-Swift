@@ -48,6 +48,6 @@ let package = Package(
         ]),
         .executableTarget(name: "opus_compare"),
         .executableTarget(name: "repacketizer_demo", dependencies: ["Opus"]),
-        .testTarget(name: "OpusTests", dependencies: ["Opus"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "OpusTests", dependencies: ["Opus", "OpusNeural"], resources: [.copy("Fixtures")]),
     ]
 )

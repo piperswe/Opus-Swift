@@ -2,6 +2,7 @@
 // test_unit_cwrs32 and test_unit_LPC_inv_pred_gain. See LICENSE.
 import Foundation
 import XCTest
+import OpusNeural
 @testable import Opus
 
 final class PrimitiveTests: XCTestCase {
@@ -58,7 +59,7 @@ final class PrimitiveTests: XCTestCase {
     }
 
     func testRotation() {
-        var rng = SeededRandom()
+        var rng = DemoRandom(seed: 1)
         for (size, k) in [(15,3),(23,5),(50,3),(80,1)] {
             let input = (0..<size).map { _ in Float(Int(rng.next()%32767)-16384) }
             let energy = input.reduce(0.0) { $0 + Double($1) * Double($1) }
@@ -83,6 +84,14 @@ final class PrimitiveTests: XCTestCase {
                 let k = pseudo < 8 ? pseudo : (8 + (pseudo & 7)) << ((pseudo >> 3) - 1)
                 if k > limit { break }
                 let book = PulseCodebook(dimensions: n, pulses: k)
+                // Select the nonzero coordinates, their signs, and a composition of k.
+                var count: UInt64 = 0, coordinates: UInt64 = 1, compositions: UInt64 = 1
+                for active in 1...min(n,k) {
+                    coordinates = coordinates * UInt64(n-active+1) / UInt64(active)
+                    if active > 1 { compositions = compositions * UInt64(k-active+1) / UInt64(active-1) }
+                    count += (coordinates * compositions) << active
+                }
+                XCTAssertEqual(UInt64(book.count), count, "N=\(n), K=\(k)")
                 let step = max(1, book.count / samples)
                 for ordinal in stride(from: UInt64(0), to: UInt64(book.count), by: Int(step)) {
                     let vector = book.vector(at: UInt32(ordinal))
@@ -95,12 +104,12 @@ final class PrimitiveTests: XCTestCase {
     }
 
     func testLPCStability() {
-        var rng = SeededRandom(state: 0)
+        var rng = DemoRandom(seed: 0)
         let iterations = ProcessInfo.processInfo.environment["OPUS_FULL_TESTS"] == "1" ? 10000 : 100
         for _ in 0..<iterations {
             for order in stride(from: 2, through: 16, by: 2) {
                 for shift in 0..<16 {
-                    let coefficients = (0..<16).map { _ in Int16(truncatingIfNeeded: rng.next() >> 8) >> shift }.prefix(order)
+                    let coefficients = (0..<16).map { _ in Int16(truncatingIfNeeded: rng.next()) >> shift }.prefix(order)
                     let gain = SILKLinearPrediction.inverseGainQ30(coefficients)
                     guard gain != 0 else { continue }
                     XCTAssertLessThan(coefficients.reduce(0) { $0 + Int($1) }, 4096)
