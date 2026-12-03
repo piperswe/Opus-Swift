@@ -1,0 +1,25 @@
+README.md
+  s_321ba37b581bb5::t_65748a58e690ce 23
+Tests/Reference/COVERAGE.md
+  s_321ba37b581bb5::t_65748a58e690ce 85-86
+Tests/Reference/encoder-settings.py
+  s_321ba37b581bb5::t_7e5201cf3b10ed 46-52
+Tests/OpusTests/Fixtures/dred-encoder-settings.txt
+  s_321ba37b581bb5::t_cd1952a0a6612f 122-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "184693ca2c55369852ae27b5bc13ca3ed824458d",
+  "prompts": {},
+  "sessions": {
+    "s_321ba37b581bb5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23933-36ae-7de2-8a00-6713ab8a4529",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
