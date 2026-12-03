@@ -15,15 +15,28 @@ struct CoarseEnergy {
         let coef: Float = intra ? 0 : [29440,26112,21248,16384][lm]/32768
         let beta: Float = intra ? 4915/32768 : [30147,22282,12124,6554][lm]/32768
         let decay: Float = isLFE ? 3 : bands.count > 10 ? min(16,0.125*Float(capacity)) : 16
+        #if FixedPoint
+        var prediction = [0,0] // Q17 accumulator, kept between adjacent bands.
+        #else
         var prediction: [Float] = [0,0]
+        #endif
         for i in bands {
             for ch in 0..<c {
                 let k = ch*bandCount+i
+                #if FixedPoint
+                let old = Int(energies[k]*1024), x = Int(target[k]*1024)
+                let base = ((Int(coef*32768)*max(-9216,old)+128) >> 8)+prediction[ch]
+                let delta = (x << 7)-base
+                var q = (delta+65536) >> 17
+                let bound = max(-28672,old-Int(decay*1024))
+                if q < 0 && x < bound { q = min(0,q+((bound-x) >> 10)) }
+                #else
                 let base = coef*max(-9,energies[k])+prediction[ch]
                 let delta = target[k]-base
                 var q = Int(floor(delta+0.5))
                 let bound = max(-28,energies[k])-decay
                 if q < 0 && target[k] < bound { q = min(0,q+Int(bound-target[k])) }
+                #endif
                 let desired = q
                 let left = budget-self.coder.tell
                 let available = left-3*c*(bands.upperBound-i)
@@ -39,12 +52,20 @@ struct CoarseEnergy {
                     q = min(1,max(-1,q))
                     self.coder.encodeSymbol(q < 0 ? 1 : 2*q,icdf: [2,1,0],bits: 2)
                 } else if left >= 1 {
-                    q = max(-1,min(0,q)); self.coder.encodeBit(q != 0,logProbability: 1)
+                    q = min(0,q); self.coder.encodeBit(q != 0,logProbability: 1)
                 } else { q = -1 }
                 if !isLFE { penalty += abs(q-desired) }
+                #if FixedPoint
+                let residual = ((delta+64) >> 7)-(q << 10)
+                error[k] = Float(Int16(truncatingIfNeeded: residual))/1024
+                let reconstructed = (max(-28 << 17,base+(q << 17))+64) >> 7
+                energies[k] = Float(Int16(truncatingIfNeeded: reconstructed))/1024
+                prediction[ch] += (q << 17)-Int(beta*32768)*(q << 2)
+                #else
                 error[k] = delta-Float(q)
                 energies[k] = base+Float(q)
                 prediction[ch] += Float(q)-beta*Float(q)
+                #endif
             }
         }
     }

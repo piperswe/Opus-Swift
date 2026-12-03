@@ -32,6 +32,10 @@ struct CELTGeometry: Sendable {
     #if FixedPoint
     private let fixedTransforms: [FixedMDCT]
     let fixedWindow: [Int]
+    func forwardFixed(_ input: [Float], level: Int) -> [Int] {
+        fixedTransforms[level].forward(input.map(Self.signalQ12),window: fixedWindow)
+    }
+
     static func signalQ12(_ x: Float) -> Int {
         Int(max(Double(Int32.min),min(Double(Int32.max),(Double(x)*4096).rounded())))
     }
@@ -47,7 +51,7 @@ struct CELTGeometry: Sendable {
     }
     func forward(_ input: [Float], level: Int) -> [Float] {
         #if FixedPoint
-        return fixedTransforms[level].forward(input.map(Self.signalQ12),window: fixedWindow).map { Float($0)/4096 }
+        return forwardFixed(input,level: level).map { Float($0)/4096 }
         #else
         return transforms[level].forward(input,window: window)
         #endif

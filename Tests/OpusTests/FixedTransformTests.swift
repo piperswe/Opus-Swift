@@ -4,6 +4,72 @@ import XCTest
 @testable import Opus
 
 final class FixedTransformTests: XCTestCase {
+    func testCoarseEnergyTrials() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-coarse-energy",withExtension: "txt",subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")
+        var seed: UInt32 = 42, row = 0
+        func draw() -> Int {
+            seed = seed &* 1664525 &+ 1013904223
+            return Int(seed%30500)
+        }
+        for lm in 0...3 {
+            for frame in 0..<64 {
+                let capacity = 1+(frame*17)%90, start = frame%5 == 0 ? 17 : 0
+                var target = [Float](), old = [Float]()
+                for _ in 0..<42 {
+                    target.append(Float(draw()-20500)/1024)
+                    old.append(Float(draw()-22000)/1024)
+                }
+                var trial = CoarseEnergy(coder: RangeEncoder(capacity: capacity),old: old,target: target,bands: start..<21,
+                                         bandCount: 21,channels: 1+frame%2,lm: lm,budget: capacity*8,capacity: capacity,
+                                         intra: (frame/2)%2 == 1,isLFE: frame%7 == 0)
+                var hash: UInt32 = 2166136261
+                for (energy,error) in zip(trial.energies,trial.error) {
+                    hash = (hash ^ UInt32(UInt16(truncatingIfNeeded: Int(energy*1024)))) &* 16777619
+                    hash = (hash ^ UInt32(UInt16(truncatingIfNeeded: Int(error*1024)))) &* 16777619
+                }
+                let range = trial.coder.range, tell = trial.coder.tellFractional
+                trial.coder.finish()
+                for byte in trial.coder.buffer { hash = (hash ^ UInt32(byte)) &* 16777619 }
+                XCTAssertEqual("\(trial.penalty) \(range) \(tell) \(hash)",String(rows[row]),"lm \(lm), frame \(frame)")
+                row += 1
+            }
+        }
+        XCTAssertEqual(row,rows.count)
+    }
+
+    func testEncoderBandEnergiesAndNormalizedBins() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-band-energy",withExtension: "txt",subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url,encoding: .utf8).split(separator: "\n")
+        let geometry = CELTGeometry.standard
+        var seed: UInt32 = 42, row = 0
+        for lm in 0...3 {
+            for frame in 0..<48 {
+                let size = geometry.shortSize << lm
+                let bins = (0..<size).map { _ -> Int in
+                    seed = seed &* 1664525 &+ 1013904223
+                    return frame.isMultiple(of: 12) ? 0 : Int(Int32(bitPattern: seed) >> (4+frame%27))
+                }
+                var output = [Float](repeating: 0,count: size), first = 0
+                var hash: UInt32 = 2166136261
+                for i in 0..<geometry.bands {
+                    let range = (geometry.edges[i] << lm)..<(geometry.edges[i+1] << lm)
+                    var amplitude = CELTFixedMath.bandAmplitude(bins[range],logWidth: geometry.logWidths[i],lm: lm)
+                    if i == 0 { first = amplitude }
+                    if frame%4 == 1 && i >= 2 { amplitude = max(1,min(amplitude,CELTFixedMath.q15(3,first))) }
+                    let logarithm = Int(CELTFixedMath.bandLogAmplitude(amplitude,band: i)*1024)
+                    hash = (hash ^ UInt32(amplitude)) &* 16777619
+                    hash = (hash ^ UInt32(UInt16(truncatingIfNeeded: logarithm))) &* 16777619
+                    output.replaceSubrange(range,with: CELTFixedMath.normalizedBand(bins[range],amplitude: amplitude))
+                }
+                for x in output { hash = (hash ^ UInt32(UInt16(truncatingIfNeeded: Int(x*16384)))) &* 16777619 }
+                XCTAssertEqual(String(hash),String(rows[row]),"lm \(lm), frame \(frame)")
+                row += 1
+            }
+        }
+        XCTAssertEqual(row,rows.count)
+    }
+
     func testFixedArithmetic() {
         typealias F = CELTFixedMath
         for i in 1...327670 {

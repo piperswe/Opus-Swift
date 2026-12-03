@@ -97,6 +97,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `fixed-anti-collapse.c` compares all normalized frequency samples in 128 transient frames with missing time blocks. The fixed-point Native library also runs the 40 custom-mode cross-decodes, with a maximum allowed difference of one Int16 PCM count and exact final ranges. For both fixed-point and neural builds, `check-exports.py` checks all six packaged headers byte for byte, obtains the public C functions from Clang, and links and runs clients referencing every declaration against both libraries.
 
+`fixed-band-energy.c` checks all 21 band amplitudes, log energies and normalized MDCT bins across 192 frames at the four transform sizes, including LFE amplitude limits. `fixed-coarse-energy.c` checks 256 intra and inter quantizer trials against the release. Each trial compares the reconstructed energies, residuals, penalty, fractional bit count, range and completed packet bytes.
+
 ## SILK encoder resampling and voice activity
 
 `resampler.c` feeds eight consecutive 20 ms blocks of seeded PCM through the release encoder resampler at all 15 API/internal rate pairs. `ResamplerTests.testEncoderRatePairsAgainstScalarReference` reproduces the FNV-1a fingerprints in `encoder-resampler.txt`. The C compatibility checks regenerate the fixture from the pinned library.

@@ -756,28 +756,53 @@ public struct OpusEncoder: Sendable {
         let canSignalTransient = lm > 0 && coder.tell+3 <= budget
         var transient = canSignalTransient && analysis.0
         var blocks = transient ? m : 1
+        #if FixedPoint
+        typealias Bin = Int
+        func transform(_ signal: [Float], level: Int) -> [Bin] { geometry.forwardFixed(signal,level: level) }
+        #else
+        typealias Bin = Float
+        func transform(_ signal: [Float], level: Int) -> [Bin] { geometry.forward(signal,level: level) }
+        #endif
+        func frequencyBins(_ signal: [Float], shortBlocks: Bool) -> [Bin] {
+            var freq: [Bin]
+            if shortBlocks {
+                freq = .init(repeating: 0,count: n)
+                let span = geometry.shortSize
+                for block in 0..<m {
+                    let start = block*span
+                    let bins = transform(Array(signal[start..<start+span+geometry.window.count]),level: 0)
+                    for k in bins.indices { freq[k*m+block] = bins[k] }
+                }
+            } else { freq = transform(signal,level: lm) }
+            for i in freq.indices { freq[i] = i < n/up ? freq[i]*Bin(up) : 0 }
+            return freq
+        }
         func measureSpectrum() {
             spectrum.removeAll(keepingCapacity: true)
             for ch in 0..<c {
-                var freq: [Float]
-                if transient {
-                    freq = .init(repeating: 0,count: n)
-                    let span = geometry.shortSize
-                    for block in 0..<blocks {
-                        let start = block*span
-                        let bins = geometry.forward(Array(time[ch][start..<start+span+geometry.window.count]),level: 0)
-                        for k in bins.indices { freq[k*blocks+block] = bins[k] }
-                    }
-                } else { freq = geometry.forward(time[ch],level: lm) }
-                for i in freq.indices { freq[i] = i < n/up ? freq[i]*Float(up) : 0 }
+                #if FixedPoint
+                let bins = frequencyBins(time[ch],shortBlocks: transient)
+                var freq = [Float](repeating: 0,count: n), lowAmplitude = 0
+                #else
+                var freq = frequencyBins(time[ch],shortBlocks: transient)
+                #endif
                 for i in 0..<end {
                     let range = edges[i]*m..<edges[i+1]*m
+                    #if FixedPoint
+                    var energy = CELTFixedMath.bandAmplitude(bins[range],logWidth: geometry.logWidths[i],lm: lm)
+                    if i == 0 { lowAmplitude = energy }
+                    if isLFE && i >= 2 { energy = max(1,min(energy,CELTFixedMath.q15(3,lowAmplitude))) }
+                    amplitudes[ch*geometry.bands+i] = Float(energy)/4096
+                    target[ch*geometry.bands+i] = CELTFixedMath.bandLogAmplitude(energy,band: i)
+                    freq.replaceSubrange(range,with: CELTFixedMath.normalizedBand(bins[range],amplitude: energy))
+                    #else
                     var energy = (freq[range].reduce(Float(1e-27)) { $0+$1*$1 }).squareRoot()
                     if isLFE && i >= 2 { energy = max(1e-15,min(energy,1e-4*amplitudes[0])) }
                     amplitudes[ch*geometry.bands+i] = energy
                     target[ch*geometry.bands+i] = CELTMath.log2(energy)-CELTFrameDecoder.means[i]
                     let gain = 1/(1e-27+energy)
                     for k in range { freq[k] *= gain }
+                    #endif
                 }
                 spectrum.append(freq)
             }
@@ -787,12 +812,22 @@ public struct OpusEncoder: Sendable {
         var longEnergy = target
         if transient && complexity >= 8 {
             for ch in 0..<c {
+                #if FixedPoint
+                let long = frequencyBins(time[ch],shortBlocks: false)
+                #else
                 let long = geometry.forward(time[ch],level: lm)
+                #endif
                 for i in 0..<end {
+                    #if FixedPoint
+                    let range = edges[i]*m..<edges[i+1]*m
+                    let energy = CELTFixedMath.bandAmplitude(long[range],logWidth: geometry.logWidths[i],lm: lm)
+                    longEnergy[ch*geometry.bands+i] = CELTFixedMath.bandLogAmplitude(energy,band: i)+0.5*Float(lm)
+                    #else
                     let range = min(n/up,edges[i]*m)..<min(n/up,edges[i+1]*m)
                     let power = long[range].reduce(Float(1e-27)) { $0+$1*$1 }
                     longEnergy[ch*geometry.bands+i] = CELTMath.log2(power.squareRoot()*Float(up))
                         - CELTFrameDecoder.means[i]+0.5*Float(lm)
+                    #endif
                 }
             }
         }
@@ -810,12 +845,21 @@ public struct OpusEncoder: Sendable {
             geometry: geometry,channels: c,bands: bands,lm: lm,capacity: effectiveBytes,depth: inputPrecision ?? lsbDepth,
             transient: transient,vbr: celtVariableBitrate && !constantRate,constrained: constrained,leakage: spectralInfo?.leakage ?? [],surround: surround,isLFE: isLFE)
         if isLFE { spectral.offsets[0] = min(8,effectiveBytes/3) }
+        #if FixedPoint
+        var distortion = 0
+        #else
         var distortion: Float = 0
+        #endif
         for ch in 0..<c {
             for i in bands {
                 let k = ch*geometry.bands+i
+                #if FixedPoint
+                if abs(target[k]-energies[k]) < 2 { target[k] -= Float(Int(energyError[k]*1024) >> 2)/1024 }
+                let difference = (Int(target[k]*1024) >> 3)-(Int(energies[k]*1024) >> 3)
+                #else
                 if abs(target[k]-energies[k]) < 2 { target[k] -= 0.25*energyError[k] }
                 let difference = target[k]-energies[k]
+                #endif
                 distortion += difference*difference
             }
         }
@@ -834,8 +878,14 @@ public struct OpusEncoder: Sendable {
                 coarse = intra; isIntra = true
             }
         }
+        #if FixedPoint
+        let coef = [29440,26112,21248,16384][lm]
+        let carried = CELTFixedMath.q15(CELTFixedMath.q15(coef,coef),Int(delayedIntra))
+        delayedIntra = Float(min(200,distortion >> 14)+(isIntra ? 0 : carried))
+        #else
         let coefficient: Float = [29440,26112,21248,16384][lm]/32768
         delayedIntra = min(200,distortion)+(isIntra ? 0 : coefficient*coefficient*delayedIntra)
+        #endif
         coder = coarse.coder; energies = coarse.energies
         var error = coarse.error
         var p = transient ? 2 : 4
@@ -982,7 +1032,18 @@ public struct OpusEncoder: Sendable {
             }
         }
         energyError = Array(repeating: 0,count: energies.count)
-        for ch in 0..<c { for band in bands { let k = ch*geometry.bands+band; energyError[k] = max(-0.5,min(0.5,error[k])) } }
+        #if FixedPoint
+        // The release bounds a Q10 residual with QCONST16(0.5, 15).
+        let errorLimit: Float = 16
+        #else
+        let errorLimit: Float = 0.5
+        #endif
+        for ch in 0..<c {
+            for band in bands {
+                let k = ch*geometry.bands+band
+                energyError[k] = max(-errorLimit,min(errorLimit,error[k]))
+            }
+        }
         finalRange = coder.range; celtRange = finalRange
         coder.finish()
         guard !coder.failed else { throw OpusError.internalError }

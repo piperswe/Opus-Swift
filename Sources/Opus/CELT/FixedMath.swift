@@ -39,6 +39,32 @@ enum CELTFixedMath {
         return (23175+q15(n,11561+q15(n,-3011+q15(n,1699+q15(n,-664))))) >> (7-k)
     }
 
+    // Band energies are Q12. Scale the largest bin to leave room for the sum
+    // of squares before taking the integer square root (celt/bands.c).
+    static func bandAmplitude(_ bins: ArraySlice<Int>, logWidth: Int, lm: Int) -> Int {
+        let peak = bins.reduce(0) { max($0,abs($1)) }
+        guard peak > 0 else { return 1 }
+        let shift = integerLog(peak)-14+(((logWidth >> 3)+lm+1) >> 1)
+        let power = bins.reduce(0) { sum, bin in
+            let x = Int(Int16(truncatingIfNeeded: bin >> shift))
+            return sum+x*x
+        }
+        return 1+(squareRoot(power) << shift)
+    }
+
+    static func normalizedBand(_ bins: ArraySlice<Int>, amplitude: Int) -> [Float] {
+        let shift = integerLog(amplitude)-13
+        let gain = Int(Int16(truncatingIfNeeded: reciprocal((amplitude >> shift) << 3)))
+        return bins.map {
+            let x = Int(Int16(truncatingIfNeeded: $0 >> (shift-1)))
+            return Float(q15(x,gain))/16384
+        }
+    }
+
+    static func bandLogAmplitude(_ amplitude: Int, band: Int) -> Float {
+        Float(log2(amplitude))/1024 + 2 - CELTFrameDecoder.means[band]
+    }
+
     static func normalize(_ input: [Int], gain: Float, epsilon: Int = 0) -> [Float] {
         let energy = input.reduce(epsilon) { $0+$1*$1 }
         guard energy > 0 else { return Array(repeating: 0, count: input.count) }
