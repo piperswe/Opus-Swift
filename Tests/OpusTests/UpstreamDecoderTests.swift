@@ -11,6 +11,12 @@ struct UpstreamRandom {
         w = 18000*(w & 65535)+(w >> 16)
         return (z << 16) &+ w
     }
+
+    mutating func controlValue(modulo bound: UInt32) -> Int {
+        // __opus_check_int evaluates an inline fast_rand() once to check its type and again for its value.
+        _ = next()
+        return Int(next() % bound)
+    }
 }
 
 private let rates = [48000,24000,16000,12000,8000]
@@ -23,7 +29,7 @@ final class UpstreamDecoderTests: XCTestCase {
 
     private func varyComplexity(_ decoder: inout OpusDecoder, using random: inout UpstreamRandom) throws {
         #if DeepPLC
-        try decoder.setComplexity(Int(random.next()%11))
+        try decoder.setComplexity(random.controlValue(modulo: 11))
         #endif
     }
 

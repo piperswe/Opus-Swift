@@ -24,14 +24,33 @@ final class UpstreamEncoderTests: XCTestCase {
     }
 
     func testChangingEncoderSettings() throws {
+        #if DRED
+        let fixture = "dred-encoder-settings"
+        #else
+        let fixture = "encoder-settings"
+        #endif
+        let url = try XCTUnwrap(Bundle.module.url(forResource: fixture, withExtension: "txt", subdirectory: "Fixtures"))
+        let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        let reference = try rows.map { row in
+            let fields = row.split(separator: " ")
+            guard fields.count == 2 else { throw OpusError.badArgument }
+            let hash = try XCTUnwrap(UInt32(fields[0], radix: 16))
+            let draws = try XCTUnwrap(Int(fields[1]))
+            return (hash: hash, recoveryDraws: draws)
+        }
+        guard reference.count == 200 else { return XCTFail("Expected five encoders with 40 settings each") }
         var random = UpstreamRandom()
-        func pick<T>(_ choices: [T]) -> T { choices[Int(random.next()) % choices.count] }
-        for _ in 0..<(full ? 5 : 3) {
+        func pick<T>(_ choices: [T]) -> T {
+            // RAND_SAMPLE reduces modulo the byte size of an array of C ints, then divides by sizeof(int).
+            let intBytes = MemoryLayout<Int32>.size
+            return choices[(Int(random.next()) % (choices.count * intBytes)) / intBytes]
+        }
+        for encoderIndex in 0..<(full ? 5 : 3) {
             let rate = pick([8000,12000,16000,24000,48000]), channels = pick([1,2])
             let app = pick([OpusApplication.audio,.voice,.restrictedLowDelay])
             var encoder = try OpusEncoder(sampleRate: rate,channels: channels,application: app)
             var decoder = try OpusDecoder(sampleRate: rate,channels: channels)
-            for _ in 0..<(full ? 40 : 6) {
+            for change in 0..<(full ? 40 : 6) {
                 let bps = pick([6000,12000,16000,24000,32000,48000,64000,96000,510000,-1000,-1])
                 try encoder.setRateControl(bps == -1000 ? .automatic : (bps == -1 ? .maximum : .bitsPerSecond(bps)))
                 try encoder.setForcedChannels(pick([nil,nil,1,min(2,channels)]))
@@ -47,11 +66,28 @@ final class UpstreamEncoderTests: XCTestCase {
                 encoder.discontinuousTransmission = pick([false,true])
                 encoder.frameDuration = pick([.ms2_5,.ms5,.ms10,.ms20,.ms40,.ms60,.ms80,.ms100,.ms120])
                 let n = try XCTUnwrap(encoder.frameDuration.samples(at: rate))
+                let controls = [
+                    rate, channels, Int(app.rawValue), bps, encoder.forcedChannels ?? -1000,
+                    encoder.variableBitrate ? 1 : 0, encoder.constrainedVariableBitrate ? 1 : 0,
+                    encoder.complexity, Int(encoder.maximumBandwidth.rawValue), Int(encoder.signal.rawValue),
+                    encoder.inBandFEC ? 1 : 0, encoder.expectedLossPercent, encoder.lsbDepth,
+                    encoder.predictionDisabled ? 1 : 0, encoder.discontinuousTransmission ? 1 : 0, n
+                ]
+                var settingsHash: UInt32 = 2166136261
+                for value in controls { settingsHash = (settingsHash ^ UInt32(truncatingIfNeeded: value)) &* 16777619 }
                 #if DRED
-                try encoder.setRedundancyDuration(Int(random.next()%101))
+                try encoder.setRedundancyDuration(random.controlValue(modulo: 101))
+                settingsHash = (settingsHash ^ UInt32(encoder.redundancyDuration)) &* 16777619
                 #endif
+                let expected = reference[40*encoderIndex+change]
+                if full || (encoderIndex == 0 && change == 0) {
+                    XCTAssertEqual(settingsHash, expected.hash, "Controls for encoder \(encoderIndex), change \(change)")
+                }
                 let frames = full ? 240000 : 3*n+2880
                 let input = music(frames: frames,random: &random)
+                #if DRED
+                var recoveryRandom = random
+                #endif
                 var offset = 0
                 repeat {
                     let pcm = Array(input[offset*channels..<(offset+n)*channels])
@@ -64,7 +100,7 @@ final class UpstreamEncoderTests: XCTestCase {
                     XCTAssertLessThanOrEqual(data.count,1500)
                     #if DRED
                     if let redundancy = try OpusRedundancy.parse(data,maximumSamples: 48000,sampleRate: 48000),
-                       redundancy.sampleCount >= n && random.next()&1 == 1 {
+                       redundancy.sampleCount >= n && recoveryRandom.next()&1 == 1 {
                         XCTAssertEqual(try decoder.recoverFloat(samples: n,redundancy: redundancy,offset: n).count,n*channels)
                     }
                     #endif
@@ -72,6 +108,15 @@ final class UpstreamEncoderTests: XCTestCase {
                     XCTAssertEqual(decoder.finalRange,encoder.finalRange,"rate \(rate), channels \(channels), bitrate \(bps), frame size \(n), offset \(offset), TOC \(data[0])")
                     offset += n
                 } while offset < frames-(full ? 5760 : n)
+                #if DRED
+                if full {
+                    // Keep the next control and PCM inputs on the reference sequence even when
+                    // Swift and C transmit redundancy on different frames.
+                    for _ in 0..<expected.recoveryDraws { _ = random.next() }
+                } else {
+                    random = recoveryRandom
+                }
+                #endif
             }
         }
     }
@@ -99,7 +144,7 @@ final class UpstreamEncoderTests: XCTestCase {
             encoder.constrainedVariableBitrate = rc == 1
             encoder.inBandFEC = rc == 0
             #if DRED
-            try encoder.setRedundancyDuration(Int(random.next()%101))
+            try encoder.setRedundancyDuration(random.controlValue(modulo: 101))
             #endif
             for (index,baseRate) in rates.enumerated() {
                 encoder.forcedMode = index < 3 ? .silk : (index < 7 ? .hybrid : .celt)

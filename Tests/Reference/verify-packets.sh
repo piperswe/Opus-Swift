@@ -142,6 +142,8 @@ python3 Tests/Reference/check-demo-options.py "$ref/opus_demo" "$swiftbin/opus_d
 python3 Tests/Reference/check-demo-streams.py "$ref/opus_demo" "$swiftbin/opus_demo" "$tmp/corpus.bit"
 python3 Tests/Reference/compare-tools.py "$ref" "$swiftbin" "$tmp/corpus.bit"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
+    python3 Tests/Reference/encoder-settings.py "$ref" > "$tmp/encoder-settings.txt"
+    cmp Tests/OpusTests/Fixtures/encoder-settings.txt "$tmp/encoder-settings.txt"
     "${CC:-clang}" -O2 -I"$ref/include" "$ref/tests/test_opus_decode.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-decoder"
     "$tmp/upstream-decoder" 42
     "${CC:-clang}" -O2 -DHAVE_CONFIG_H -I"$ref" -I"$ref/include" -I"$ref/celt" "$ref/tests/test_opus_api.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/upstream-api"

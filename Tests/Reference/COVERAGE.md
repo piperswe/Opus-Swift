@@ -80,6 +80,10 @@ Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`
 | `test_random_extensions_parse`, `test_opus_repacketizer_out_range_impl` | `testRandomExtensionsParse`, `testExtensionOutputRange` |
 | `fuzz_encoder_settings`, `run_test1` with DRED | `testChangingEncoderSettings` varies redundancy duration and checks recovered data. `testForcedModesAndRateControls` also changes redundancy duration for each rate-control mode. |
 
+Full mode replays `fuzz_encoder_settings(5, 40)` from seed 42 independently of the other encoder test groups. Each of the 200 records in `encoder-settings.txt` and `dred-encoder-settings.txt` contains the fingerprint of one configuration, followed by the number of random draws the C decoder used for redundancy recovery. Using that count keeps the next PCM input and settings reproducible even when the encoders include DRED on different frames. To regenerate the records, run `python3 Tests/Reference/encoder-settings.py BUILT_REFERENCE` against the default or DRED-enabled scalar reference. The full verification command compares both regenerated files.
+
+The expanded DRED settings corpus also exposed a remaining encoder parity difference. In the third configuration of the first encoder, an 8 kHz mono, 64 kbit/s, 5 ms CELT packet at input sample 5960 has 41 bytes in the scalar release and 35 in Swift. Later configurations can differ in which packets carry enough redundancy for recovery. The settings fingerprints track the input controls. Packet and final-range comparisons for the dedicated DRED corpus are described below.
+
 ### Encoder regression cases
 
 | `tests/opus_encode_regressions.c` | `EncoderRegressionTests` |

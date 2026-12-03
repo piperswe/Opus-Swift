@@ -49,6 +49,8 @@ cmp "$tmp/original/weights_blob.bin" "$tmp/port/weights_blob.bin"
 python3 Tests/Reference/compare-speech.py "$tmp" "$bin" "$root/Tests/OpusTests/Fixtures"
 "$cc" "${flags[@]}" Tests/Reference/training-reference.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/training"
 if [[ ${OPUS_FULL_TESTS:-0} == 1 ]]; then
+    python3 Tests/Reference/encoder-settings.py "$ref" > "$tmp/dred-encoder-settings.txt"
+    cmp Tests/OpusTests/Fixtures/dred-encoder-settings.txt "$tmp/dred-encoder-settings.txt"
     python3 Tests/Reference/compare-training.py "$tmp/training" "$bin/dump_data" --complete
     "$cc" -O2 -I"$ref/include" "$ref/tests/test_opus_dred.c" -L"$native" -lOpusC -Wl,-rpath,"$native" -lm -o "$tmp/test-dred"
     "$tmp/test-dred" 42
