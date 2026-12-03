@@ -1,0 +1,21 @@
+README.md
+  s_dd5a509558c044::t_4d20b10026b0c7 5,34
+Tests/Reference/COVERAGE.md
+  s_dd5a509558c044::t_89b405a292138b 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40d4141d351338eb93daff1b10db8de24947b6f6",
+  "prompts": {},
+  "sessions": {
+    "s_dd5a509558c044": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d20-a852-7f11-ab45-c5de0f01de77",
+        "model": "unknown"
+      },
+      "human_author": "Piper McCorkle <contact@piperswe.me>"
+    }
+  }
+}
