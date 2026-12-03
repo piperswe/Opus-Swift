@@ -188,10 +188,7 @@ extension SILKNoiseGains {
     }
 
     static func levelQ16(_ index: Int) -> Int {
-        let log = 2090+((1907825*index) >> 16)
-        if log >= 3967 { return Int(Int32.max) }
-        let fraction = log & 127, base = 1 << (log >> 7)
-        return base+(base >> 7)*(fraction+((fraction*(128-fraction) * -174) >> 16))
+        SILKLinearPrediction.linearGain(2090+((1907825*index) >> 16))
     }
 
     static func quantize(_ gainsQ16: [Int], previous: Int, conditional: Bool) -> Quantized {

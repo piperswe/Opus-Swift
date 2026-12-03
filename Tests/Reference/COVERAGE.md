@@ -95,6 +95,8 @@ The Swift cases replay the public controls and output capacities. Six use the re
 
 `pitch-search.c` runs the three-stage pitch estimator on 720 successive 10 and 20 ms frames at 8, 12 and 16 kHz. `PitchSearchTests` compares voiced and unvoiced decisions, lag and contour indices, individual subframe periods, and normalized correlation. The input alternates silence, noise and a changing periodic signal, and feeds each preceding result into the next frame.
 
+`long-term-prediction.c` compares five-tap pitch predictors across 384 voiced analysis frames. Swift checks each subframe codebook index, the periodicity index, accumulated and reported prediction gains, and every sample passed on to LPC analysis.
+
 `input-fade.c` calls the scalar release gain and stereo window functions directly. `testCELTInputFadesAgainstReference` checks the float sample bit patterns for 80 frames across all five API sample rates, both channel counts, and all four CELT frame durations.
 
 ## Tonality analysis

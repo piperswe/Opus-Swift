@@ -2,6 +2,14 @@
 // Copyright 2006–2011 Skype Limited. See LICENSE.
 
 enum SILKLinearPrediction {
+    static func linearGain(_ log: Int) -> Int {
+        if log < 0 { return 0 }
+        if log >= 3967 { return Int(Int32.max) }
+        let base = 1 << (log >> 7), fraction = log & 127
+        let adjust = fraction+((fraction*(128-fraction) * -174) >> 16)
+        return base+(log < 2048 ? (base*adjust) >> 7 : (base >> 7)*adjust)
+    }
+
     // silk_DIV32_varQ, including the signed residual of the first approximation.
     static func divide(_ numerator: Int, by denominator: Int, q: Int) -> Int {
         let ah = UInt32(abs(numerator)).leadingZeroBitCount-1
