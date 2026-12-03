@@ -6,10 +6,11 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
-    const int speech = argc == 2 && !strcmp(argv[1], "--speech");
+    const int dred = argc == 2 && !strcmp(argv[1], "--dred");
+    const int speech = dred || (argc == 2 && !strcmp(argv[1], "--speech"));
     if (argc != 1 && !speech) return 2;
     const int application = speech ? OPUS_APPLICATION_VOIP : OPUS_APPLICATION_RESTRICTED_LOWDELAY;
-    const int bitrate = speech ? 20000 : 96000;
+    const int bitrate = dred ? 40000 : (speech ? 20000 : 96000);
     const int channels = 2, size = opus_encoder_get_size(channels);
     OpusEncoder *state = malloc(size), *copy = malloc(size);
     int error;
@@ -18,6 +19,16 @@ int main(int argc, char **argv) {
     assert(opus_encoder_init(state,48000,channels,application) == OPUS_OK);
     assert(opus_encoder_ctl(state,OPUS_SET_VBR(0)) == OPUS_OK && opus_encoder_ctl(heap,OPUS_SET_VBR(0)) == OPUS_OK);
     assert(opus_encoder_ctl(state,OPUS_SET_BITRATE(bitrate)) == OPUS_OK && opus_encoder_ctl(heap,OPUS_SET_BITRATE(bitrate)) == OPUS_OK);
+    if (dred) {
+        OpusEncoder *encoders[] = {state,heap};
+        for (int i=0;i<2;i++) {
+            int duration;
+            assert(opus_encoder_ctl(encoders[i],OPUS_SET_DRED_DURATION(20)) == OPUS_OK);
+            assert(opus_encoder_ctl(encoders[i],OPUS_GET_DRED_DURATION(&duration)) == OPUS_OK && duration == 20);
+            assert(opus_encoder_ctl(encoders[i],OPUS_SET_INBAND_FEC(1)) == OPUS_OK);
+            assert(opus_encoder_ctl(encoders[i],OPUS_SET_PACKET_LOSS_PERC(20)) == OPUS_OK);
+        }
+    }
     short pcm[1920];
     unsigned char a[1500], b[1500];
     while (fread(pcm,sizeof(short),1920,stdin)==1920) {

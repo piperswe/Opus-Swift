@@ -24,6 +24,16 @@ done
 cmp "$tmp/reference.loss" "$tmp/swift.loss"
 "$cc" "${flags[@]}" -DENABLE_LOSSGEN "-I$ref/src" "-I$ref/silk" "$ref/src/opus_demo.c" \
     "$ref/dnn/lossgen.c" "$ref/dnn/lossgen_data.c" "$ref/.libs/libopus.a" -lm -o "$tmp/loss-demo"
+"$cc" -O2 -I"$ref/include" Tests/Reference/corpus.c "$ref/.libs/libopus.a" -lm -o "$tmp/corpus"
+"$tmp/corpus" "$tmp/input.pcm" "$tmp/input.bit"
+"$tmp/loss-demo" -e voip 48000 2 32000 -dred 20 -loss 20 "$tmp/input.pcm" "$tmp/voip-dred.bit"
+cmp Tests/OpusTests/Fixtures/voip-dred.bit "$tmp/voip-dred.bit"
+python3 Tests/Reference/encoder-parity.py "$tmp/loss-demo" "$bin/opus_demo" "$tmp/input.pcm" --dred
+"$cc" -O2 -I"$ref/include" Tests/Reference/encoder-client.c "$tmp/scalar.o" "$ref/.libs/libopus.a" -lm -o "$tmp/reference-copy"
+"$cc" -O2 -I"$ref/include" Tests/Reference/encoder-client.c -L"$native" -lOpusC -Wl,-rpath,"$native" -o "$tmp/swift-copy"
+"$tmp/reference-copy" --dred < "$tmp/input.pcm" > "$tmp/reference-copy.bit"
+"$tmp/swift-copy" --dred < "$tmp/input.pcm" > "$tmp/swift-copy.bit"
+cmp "$tmp/reference-copy.bit" "$tmp/swift-copy.bit"
 for demo in "$tmp/loss-demo" "$bin/opus_demo"; do
     "$demo" -d 48000 2 -sim_loss 15 "$root/Tests/OpusTests/Fixtures/forced-modes.bit" "$tmp/simulated.pcm"
     "$demo" -d 48000 2 -lossfile "$tmp/reference.loss" "$root/Tests/OpusTests/Fixtures/forced-modes.bit" "$tmp/trace.pcm"

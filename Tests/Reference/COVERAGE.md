@@ -33,6 +33,8 @@ The long-duration demo corpus repeats the seed-42 stereo PCM five times. It comp
 
 `speech-corpus.c --long-fec` changes packet duration every four calls on a live encoder, with 25% expected loss. `testLongPacketsWithRedundancy` compares all 192 packets and final ranges. The SHA-256 of `long-speech.bit` is `e56dd9e2411f7499d661e717f7cc1214be718e610399f24e60007a355da771d6`. `bandwidth-transition.c` independently checks the Q28 low-pass filter across 450 frames, including reversals, with per-frame sample hashes and both filter state words.
 
+The DRED demo comparison uses the same stereo PCM, 20% expected loss and 200 ms of requested redundancy. It compares 984 full packets and entropy ranges across six durations, four application/bitrate/FEC settings and both CBR and VBR. The 49-record 32 kbit/s voice VBR stream is bundled as `voip-dred.bit` (SHA-256 `7b98f5b3a2544bb431ff611b1a0c6f235268e373aeb564968457892d96d0f91e`). `encoder-client.c --dred` also copies the live 40 kbit/s CBR encoder before every frame with in-band FEC and DRED enabled together.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.

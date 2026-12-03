@@ -96,22 +96,34 @@ final class EncoderTests: XCTestCase {
     }
 
     func testLowDelayCorpusAgainstReference() throws {
-        try compareCBRCorpus("lowdelay-cbr", application: .restrictedLowDelay, bitrate: 96000)
+        try compareDemoCorpus("lowdelay-cbr", application: .restrictedLowDelay, bitrate: 96000)
     }
 
     func testHybridAudioCorpusAgainstReference() throws {
-        try compareCBRCorpus("audio-cbr", application: .audio, bitrate: 32000)
+        try compareDemoCorpus("audio-cbr", application: .audio, bitrate: 32000)
     }
 
     func testVoiceCorpusAgainstReference() throws {
-        try compareCBRCorpus("voip-cbr", application: .voice, bitrate: 20000)
+        try compareDemoCorpus("voip-cbr", application: .voice, bitrate: 20000)
     }
 
-    private func compareCBRCorpus(_ fixture: String, application: OpusApplication, bitrate: Int) throws {
+    #if DRED
+    func testDeepRedundancyPacketsAgainstReference() throws {
+        try compareDemoCorpus("voip-dred",application: .voice,bitrate: 32000) { encoder in
+            encoder.variableBitrate = true
+            try encoder.setRedundancyDuration(20)
+            try encoder.setExpectedLossPercent(20)
+        }
+    }
+    #endif
+
+    private func compareDemoCorpus(_ fixture: String, application: OpusApplication, bitrate: Int,
+                                   configure: (inout OpusEncoder) throws -> Void = { _ in }) throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: fixture,withExtension: "bit",subdirectory: "Fixtures"))
         let data = try Data(contentsOf: url)
         var encoder = try OpusEncoder(sampleRate: 48000,channels: 2,bitrate: bitrate,application: application)
         try encoder.setComplexity(10)
+        try configure(&encoder)
         var seed: UInt32 = 42, next = 0
         for frame in 0..<49 {
             var pcm = [Int16](repeating: 0,count: 1920)

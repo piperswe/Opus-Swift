@@ -122,20 +122,26 @@ struct RedundancyEncoder: Sendable {
         return [68,10]+final.buffer
     }
 
-    static func budget(rate: Int, percent: Int, frames: Int, sampleRate: Int, chunks: Int) -> (bytes: Int,q0: Int,delta: Int) {
+    struct Budget {
+        let bitrate: Int, targetChunks: Int, q0: Int, delta: Int
+    }
+
+    static func budget(rate: Int, percent: Int, fec: Bool, frames: Int, sampleRate: Int, chunks: Int) -> Budget {
         let bits: [Float] = [73.2,68.1,62.5,57,51.5,45.7,39.9,32.4,26.4,20.4,16.3,13,9.3,8.2,7.2,6.4]
-        let available = max(0,rate-12000)
+        let available = max(0,rate-(fec ? 20000 : 12000))
         let q0 = min(15,max(4,51-3*(Int.bitWidth-max(1,available).leadingZeroBitCount)))
         let delta = available > 36000 ? 3 : 5
-        let share = percent > 5 ? min(0.8,0.55+Float(percent)/100) : Float(12*percent)/100
+        let share: Float = fec ? min(0.7,Float(3*percent)/100) : (percent > 5 ? min(0.8,0.55+Float(percent)/100) : Float(12*percent)/100)
         let fraction = share/(share+(1-share)*Float(frames*50)/Float(sampleRate))
-        let target = Int(fraction*Float(available))*frames/sampleRate
+        let targetRate = Int(fraction*Float(available))
+        let target = targetRate*frames/sampleRate
         var estimated: Float = 90+bits[q0], affordable = 0
         for i in 0..<chunks {
             estimated += bits[min(15,q0+((delta == 3 ? 4 : 8)*i+8)/16)]
             if estimated < Float(target) { affordable = i+1 }
         }
-        return (affordable >= 2 ? min(target,Int(floor(estimated+0.5)))/8 : 0,q0,delta)
+        let rate = affordable >= 2 ? min(targetRate,Int(floor(estimated+0.5))*sampleRate/frames) : 0
+        return Budget(bitrate: rate,targetChunks: affordable,q0: q0,delta: delta)
     }
 
     mutating func archive(_ ar: inout SpeechStateArchive) {

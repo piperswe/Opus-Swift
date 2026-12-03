@@ -9,6 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("reference", type=Path)
 parser.add_argument("swift", type=Path)
 parser.add_argument("pcm", type=Path)
+parser.add_argument("--dred", action="store_true", help="Compare packets with deep redundancy enabled")
 parser.add_argument("--transitions", type=Path, nargs=2, metavar=("REFERENCE", "SWIFT"))
 args = parser.parse_args()
 
@@ -46,17 +47,25 @@ with tempfile.TemporaryDirectory() as tmp:
     long_input = directory / "long.pcm"
     long_input.write_bytes(args.pcm.read_bytes() * 5)
     cases = []
-    for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
-        options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20"]
-        cases.extend([(args.pcm, options), (lookahead, options + ["-delayed-decision"])])
-    for duration in [40, 60, 80, 100, 120]:
-        for application, bandwidth, rate, fec in [
-            ("restricted-lowdelay", "FB", 96000, []), ("audio", "FB", 32000, []),
-            ("voip", "WB", 20000, []),
-            ("voip", "WB", 32000, ["-inbandfec", "-loss", "25"]),
-        ]:
-            options = ["-e", application, "48000", "2", str(rate), "-bandwidth", bandwidth, "-framesize", str(duration), *fec]
-            cases.extend([(long_input, options), (long_input, options + ["-cbr"])])
+    if args.dred:
+        for application, rate, fec in [("restricted-lowdelay", 96000, []), ("audio", 48000, []),
+                                       ("voip", 32000, []), ("voip", 40000, ["-inbandfec"])]:
+            for duration in [20, 40, 60, 80, 100, 120]:
+                options = ["-e", application, "48000", "2", str(rate), "-framesize", str(duration),
+                           "-dred", "20", "-loss", "20", *fec]
+                cases.extend([(args.pcm, options), (args.pcm, options + ["-cbr"])])
+    else:
+        for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
+            options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20"]
+            cases.extend([(args.pcm, options), (lookahead, options + ["-delayed-decision"])])
+        for duration in [40, 60, 80, 100, 120]:
+            for application, bandwidth, rate, fec in [
+                ("restricted-lowdelay", "FB", 96000, []), ("audio", "FB", 32000, []),
+                ("voip", "WB", 20000, []),
+                ("voip", "WB", 32000, ["-inbandfec", "-loss", "25"]),
+            ]:
+                options = ["-e", application, "48000", "2", str(rate), "-bandwidth", bandwidth, "-framesize", str(duration), *fec]
+                cases.extend([(long_input, options), (long_input, options + ["-cbr"])])
     for pcm, options in cases:
         outputs = []
         for i, executable in enumerate([args.reference, args.swift]):

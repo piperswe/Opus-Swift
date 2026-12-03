@@ -248,6 +248,17 @@ struct SILKFrameEncoder: Sendable {
         return (header+UInt8(8*(blockCount-1)),packet.coder)
     }
 
+    private static func sample(_ pcm: Float) -> Int {
+        Int(Int16(clamping: Int((32768*min(1,max(-1,pcm))).rounded(.toNearestOrEven))))
+    }
+
+    static func downmix(_ pcm: [Float]) -> [Float] {
+        stride(from: 0,to: pcm.count,by: 2).map { i in
+            let mono = (sample(pcm[i])+sample(pcm[i+1])+1) >> 1
+            return Float(mono)/32768
+        }
+    }
+
     private struct Packet {
         var coder: RangeEncoder
         let count: Int
@@ -293,14 +304,18 @@ struct SILKFrameEncoder: Sendable {
             stereo = SILKStereoAnalysis()
             stereo.midMemory = mid
         }
+        let mergeResamplers = channels == 1 && inputChannels == 2
         inputChannels = channels
         var samples = [[Int]]()
         for ch in 0..<channels {
             let channelInput = stride(from: ch,to: pcm.count,by: channels).map { index in
-                Int(Int16(clamping: Int((32768*min(1,max(-1,pcm[index]))).rounded(.toNearestOrEven))))
+                Self.sample(pcm[index])
             }
             let converted = resamplers[ch].process(channelInput,from: sampleRate/1000,to: rate,encoding: true)
-            samples.append(converted)
+            if mergeResamplers {
+                let side = resamplers[1].process(channelInput,from: sampleRate/1000,to: rate,encoding: true)
+                samples.append(zip(converted,side).map { ($0+$1) >> 1 })
+            } else { samples.append(converted) }
         }
         // LBRR flags precede the current VAD flags in the encoder's control flow.
         // Reserve both fields before measuring the previous packet's redundancy.
