@@ -1,0 +1,81 @@
+name: Opus verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ci.yml'
+      - 'Package.swift'
+      - 'Sources/**'
+      - 'Native/**'
+      - 'Tests/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    name: Linux reference and vectors (${{ matrix.arithmetic }})
+    runs-on: ubuntu-24.04
+    container: swift@sha256:e38e277944fab5b019177455679ffc4fdb2b19dd7eecf37698e5b6c5e58a1710
+    strategy:
+      fail-fast: false
+      matrix:
+        arithmetic: [floating, fixed]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install reference build utilities
+        run: apt-get update -qq && apt-get install -y -qq make python3
+      - name: Fetch and verify the upstream inputs
+        run: |
+          curl -fsSL --retry 3 https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz -o "$RUNNER_TEMP/opus.tar.gz"
+          curl -fsSL --retry 3 https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz -o "$RUNNER_TEMP/vectors.tar.gz"
+          cd "$RUNNER_TEMP"
+          echo '6b26a22f9ba87b2b836906a9bb7afec5f8e54d49553b1200382520ee6fedfa55  vectors.tar.gz' | sha256sum -c -
+          tar -xzf vectors.tar.gz
+      - name: Build and test the pinned scalar C release
+        env:
+          ARITHMETIC: ${{ matrix.arithmetic }}
+        run: |
+          flags=(--disable-dependency-tracking)
+          if [[ $ARITHMETIC == fixed ]]; then flags+=(--enable-fixed-point --enable-custom-modes); fi
+          Tests/Reference/build.sh "$RUNNER_TEMP/opus.tar.gz" "$RUNNER_TEMP/reference" "${flags[@]}"
+      - name: Run the release tests and compare encoder packets and decoder vectors
+        env:
+          ARITHMETIC: ${{ matrix.arithmetic }}
+        run: |
+          traits=()
+          if [[ $ARITHMETIC == fixed ]]; then traits=(--traits FixedPoint,CustomModes); fi
+          swift test -c release "${traits[@]}"
+          swift build --package-path Native -c release "${traits[@]}"
+          bin=$(swift build -c release --show-bin-path)
+          native=$(swift build --package-path Native -c release --show-bin-path)
+          ref="$RUNNER_TEMP/reference/opus-1.5.2"
+          if [[ $ARITHMETIC == fixed ]]; then
+            Tests/Reference/verify-custom.sh "$ref" "$native" "$bin"
+            Tests/Reference/verify-fixed.sh "$ref" "$bin" "$RUNNER_TEMP/opus_newvectors" "$native"
+          else
+            (cd "$RUNNER_TEMP/reference" && sha256sum -c "$GITHUB_WORKSPACE/Tests/Reference/linux-x86_64.sha256")
+            Tests/Reference/verify-packets.sh "$ref" "$bin" "$native"
+            python3 Tests/Reference/check-vectors.py "$bin/opus_demo" "$ref/opus_compare" "$RUNNER_TEMP/opus_newvectors"
+          fi
+
+  apple:
+    name: Apple release tests and simulators
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run release tests and build a downstream client
+        run: |
+          swift test -c release
+          swift build -c release --package-path Native
+          Tests/Reference/downstream.sh
+      - name: Test the optional codec features
+        run: swift test -c release --traits DRED,OSCE,CustomModes,LossGen
+      - name: Build for iOS, tvOS, watchOS and visionOS simulators
+        run: Tests/Reference/apple-simulators.sh --traits DRED,OSCE,CustomModes

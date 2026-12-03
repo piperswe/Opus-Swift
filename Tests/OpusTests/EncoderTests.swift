@@ -112,8 +112,11 @@ final class EncoderTests: XCTestCase {
         for frame in 0..<61 {
             if frame == 16 { encoder.forcedMode = .celt }
             let size = frame < 17 ? 960 : (frame < 53 ? 120 : 480)
-            let pcm = (position..<position+2*size).map { i in
-                i < 48000 ? Int16((i*117+i/2*17)%32000-16000) : 0
+            var pcm = [Int16](repeating: 0, count: 2*size)
+            for sample in pcm.indices where position+sample < 48000 {
+                let i = position+sample
+                let amplitude = i*117 + (i/2)*17
+                pcm[sample] = Int16(amplitude%32000 - 16000)
             }
             position += pcm.count
             let packet = try encoder.encode(pcm, maximumBytes: 1500)

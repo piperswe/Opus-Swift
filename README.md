@@ -10,13 +10,14 @@ The fixed-point SILK encoder reproduces all 768 packets and final ranges in the 
 
 ### Acceptance checklist
 
-- [x] Match the 8 kHz mono floating-point custom-mode packets and require exact packet and final-range comparisons for all 300 packets across ten custom modes in each arithmetic configuration.
-- [x] Match the minimum two-byte custom packet and compare 300 successive capacity changes per arithmetic configuration against the release.
-- [x] Expose caller-provided custom-mode packet and PCM buffers and verify both sample types, sliced input, short output, retry, and packet loss.
+- [x] Match the 8 kHz mono floating-point custom-mode packets and require exact packet and final-range comparisons for all 300 packets across ten custom modes in each arithmetic configuration. [0cebc18](https://github.com/piperswe/Opus-Swift/commit/0cebc184f7b74a53ed61ca6bb7121ad69feee373)
+- [x] Match the minimum two-byte custom packet and compare 300 successive capacity changes per arithmetic configuration against the release. [fec9ae8](https://github.com/piperswe/Opus-Swift/commit/fec9ae8baf34580532b2ae76f7ae6701afa017a7)
+- [x] Expose caller-provided custom-mode packet and PCM buffers and verify both sample types, sliced input, short output, retry, and packet loss. [8e2a88b](https://github.com/piperswe/Opus-Swift/commit/8e2a88ba6d3f4812b99685b8588141ea5f64bc9d)
 - [x] Verify 480 surround packets, 240 projection packets, 300 custom packets, 960 custom-control packets, custom demo loopbacks and 42 repacketizer CLI cases in each arithmetic configuration on pinned Linux x86-64 ([tested revision](https://github.com/piperswe/Opus-Swift/commit/0cebc18)).
-- [x] Preserve both input channels through CELT analysis when encoding mono, and reproduce all 61 packets and final ranges through the stereo-to-mono-to-stereo transition in both arithmetic configurations.
-- [x] Replay the upstream randomized CELT and SILK primitive tests with the host random sequence, including fixed-point transform accuracy and both 409,600-stream entropy loops.
+- [x] Preserve both input channels through CELT analysis when encoding mono, and reproduce all 61 packets and final ranges through the stereo-to-mono-to-stereo transition in both arithmetic configurations. [ccff6a5](https://github.com/piperswe/Opus-Swift/commit/ccff6a5775df5e68654e3398992ef7f7ef99859e)
+- [x] Replay the upstream randomized CELT and SILK primitive tests with the host random sequence, including fixed-point transform accuracy and both 409,600-stream entropy loops. [bae2b69](https://github.com/piperswe/Opus-Swift/commit/bae2b6985adc2795ce108f54269840bad94049e5)
 - [ ] Finish the outstanding Swift upstream test cases and reconcile their assertions and inputs against the [case-level coverage map](Tests/Reference/COVERAGE.md#upstream-cases).
+- [ ] Pass the hosted Linux conformance jobs in floating-point and fixed-point configurations and the Apple release and simulator job.
 - [ ] Run the complete acceptance command on the release candidate, including macOS and Linux, all 120 decoder-vector cases per arithmetic configuration, simulator builds, the downstream client, C callers, feature configurations and CLI comparisons.
 
 ### Published milestones
@@ -185,5 +186,7 @@ Tests/Reference/verify.sh
 ```
 
 The first two commands use bundled fixtures and run offline. The second enables the long seeded loops. The last command expects macOS with Xcode simulator SDKs, Docker with Linux amd64 support, a C compiler, make, Python 3, and network access for the pinned inputs and Linux build utilities. To supply cached archives, pass the release tarball and RFC 8251 vector tarball in that order. A checksum mismatch, missing vector, encoder difference or unavailable configuration fails verification.
+
+The [CI workflow](.github/workflows/ci.yml) runs the Linux packet and decoder-vector comparisons in both arithmetic configurations. Its Apple job runs release tests, builds a downstream client and checks the four simulator SDKs.
 
 See [test coverage and reference provenance](Tests/Reference/COVERAGE.md) for the upstream cases, corpus generation and independent verification commands. The reference is the [Xiph Opus 1.5.2 release](https://github.com/xiph/opus/releases/tag/v1.5.2). The reference source is used for verification only. See [LICENSE](LICENSE) and the [upstream source notices](NOTICES).
