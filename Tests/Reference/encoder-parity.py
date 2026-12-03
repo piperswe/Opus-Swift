@@ -43,17 +43,24 @@ with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
     lookahead = directory / "lookahead.pcm"
     lookahead.write_bytes(args.pcm.read_bytes() * 4)
-    for pcm, extra in [(args.pcm, []), (lookahead, ["-delayed-decision"])]:
-        for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
-            outputs = []
-            options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20", *extra]
-            for i, executable in enumerate([args.reference, args.swift]):
-                output = directory / f"{i}.bit"
-                result = subprocess.run([executable, *options, pcm, output], capture_output=True)
-                if result.returncode:
-                    raise SystemExit(f"Encoder failed with {options}: {result.stderr.decode()}")
-                outputs.append(list(records(output)))
-            compare(*outputs, " ".join(options), 0, failures)
+    long_input = directory / "long.pcm"
+    long_input.write_bytes(args.pcm.read_bytes() * 5)
+    cases = []
+    for application, rate in [("restricted-lowdelay", 96000), ("voip", 20000), ("audio", 32000)]:
+        options = ["-e", application, "48000", "2", str(rate), "-cbr", "-framesize", "20"]
+        cases.extend([(args.pcm, options), (lookahead, options + ["-delayed-decision"])])
+    for duration in [40, 60, 80, 100, 120]:
+        options = ["-e", "restricted-lowdelay", "48000", "2", "96000", "-bandwidth", "FB", "-framesize", str(duration)]
+        cases.extend([(long_input, options), (long_input, options + ["-cbr"])])
+    for pcm, options in cases:
+        outputs = []
+        for i, executable in enumerate([args.reference, args.swift]):
+            output = directory / f"{i}.bit"
+            result = subprocess.run([executable, *options, pcm, output], capture_output=True)
+            if result.returncode:
+                raise SystemExit(f"Encoder failed with {options}: {result.stderr.decode()}")
+            outputs.append(list(records(output)))
+        compare(*outputs, " ".join(options), 0, failures)
 if args.transitions:
     expected, actual = (list(records(file)) for file in args.transitions)
     for index, (mode, bitrate) in enumerate([("SILK", 20000), ("hybrid", 32000), ("CELT", 96000), ("SILK", 24000)]):

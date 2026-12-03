@@ -129,6 +129,7 @@ public struct OpusEncoder: Sendable {
     #endif
     public var lookahead: Int { sampleRate/400 + delayCount/channels }
     private var prefilter = CELTPrefilter()
+    private var overlapPeak: Float = 0
     private var celtRange: UInt32 = 0
     private var allocationHistory = EncoderAllocation()
     private var consecutiveTransients = 0
@@ -158,7 +159,7 @@ public struct OpusEncoder: Sendable {
         energyError = .init(repeating: 0,count: energies.count); delayedIntra = 1; allocationHistory = EncoderAllocation()
         emphasis = [0,0]
         prefilter = CELTPrefilter()
-        celtRange = 0
+        celtRange = 0; overlapPeak = 0
         consecutiveTransients = 0
         vbr = CELTVariableBitrate(); spectralInfo = nil
     }
@@ -236,14 +237,14 @@ public struct OpusEncoder: Sendable {
         return variableBitrate ? data : try OpusPacket.pad(data,to: max(data.count,cbrBytes))
     }
 
-    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, layout: PacketHeader? = nil, lookahead: [Float]? = nil) throws -> [UInt8] {
+    private mutating func encodePacket(_ pcm: [Float], maximumBytes: Int, precision: Int, layout: PacketHeader? = nil, lookahead: [Float]? = nil, packetRate: Int? = nil) throws -> [UInt8] {
         let count = pcm.count/channels
         let valid = [1,2,4,8,16,24,32,40,48].contains(count/(sampleRate/400))
         guard maximumBytes > 0, valid, count.isMultiple(of: sampleRate/400), pcm.count == count*channels,
               pcm.allSatisfy(\.isFinite) else { throw OpusError.badArgument }
         if count == sampleRate/10 && maximumBytes == 1 { throw OpusError.bufferTooSmall }
         let frequency = sampleRate/count, frequency12 = 12*sampleRate/count
-        let rate = effectiveBitrate(frames: count,bytes: maximumBytes)
+        let rate = packetRate ?? effectiveBitrate(frames: count,bytes: maximumBytes)
         let cbrBytes = min(1276,maximumBytes,(12*rate/8+frequency12/2)/frequency12)
         let effective = variableBitrate ? rate : cbrBytes*frequency12*8/12
         let budget = variableBitrate ? min(1276,maximumBytes) : max(1,cbrBytes)
@@ -256,18 +257,18 @@ public struct OpusEncoder: Sendable {
             let unit = sampleRate/50, blocks = count/unit
             guard [2,3,4,5,6].contains(blocks), count == unit*blocks, pcm.count == count*channels else { throw OpusError.badArgument }
             guard maximumBytes >= 2 else { throw OpusError.bufferTooSmall }
-            let limit = min(maximumBytes,max(2,(effectiveBitrate(frames: count, bytes: maximumBytes)*count+4*sampleRate)/(8*sampleRate)))
-            // Stripping padding can reveal unequal frame sizes even for a CBR stream.
-            let reserve = 2*(blocks-1)
-            let perFrame = min(1276,1+max(0,limit-2-reserve)/blocks)
+            let limit = variableBitrate || rateControl == .maximum ? maximumBytes : cbrBytes
+            // Two unequal frames use a code-2 header. Larger packets use code 3.
+            let headerBytes = blocks == 2 ? 3 : 2+2*(blocks-1)
+            let perFrame = max(1,min(1276,effective/(8*(sampleRate/unit)),1+(limit-headerBytes)/blocks))
             var merged = Repacketizer(), next = self
             var layout: PacketHeader?
             var allSuppressed = true
             for i in 0..<blocks {
                 let base = i*unit*channels
                 let subframe = Array(pcm[base..<base+unit*channels])
-                let future = lookahead.map { Array($0.dropFirst(base)) }
-                let encoded = try next.encodePacket(subframe, maximumBytes: perFrame, precision: precision, layout: layout,lookahead: future)
+                let future = Array((lookahead ?? pcm).dropFirst(base))
+                let encoded = try next.encodePacket(subframe, maximumBytes: perFrame, precision: precision, layout: layout,lookahead: future,packetRate: effective)
                 if layout == nil { layout = PacketHeader(toc: encoded[0]) }
                 allSuppressed = allSuppressed && encoded.count == 1
                 try merged.append(encoded)
@@ -323,7 +324,7 @@ public struct OpusEncoder: Sendable {
             try next.redundancy!.process(pcm,rate: sampleRate,channels: channels,delay: 0,
                                          active: activity ?? true)
             let audioBytes = max(1,size-plan.bytes)
-            let audio = try next.encodeAudio(pcm, width: width, music: musicProbability, detected: detectedBand, activity: activity, layout: layout, lm: lm, size: audioBytes, maximum: audioBytes)
+            let audio = try next.encodeAudio(pcm, width: width, music: musicProbability, detected: detectedBand, activity: activity, layout: layout, lm: lm, packetRate: packetRate, size: audioBytes, maximum: audioBytes)
             next.lastCodedHeader = PacketHeader(toc: audio[0])
             if suppress { next.finalRange = 0; self = next; return [audio[0]&0xfc] }
             var rp = Repacketizer()
@@ -337,7 +338,7 @@ public struct OpusEncoder: Sendable {
             return packet
         }
         #endif
-        let packet = try next.encodeAudio(pcm, width: width, music: musicProbability, detected: detectedBand, activity: activity, layout: layout, lm: lm, size: size, maximum: budget)
+        let packet = try next.encodeAudio(pcm, width: width, music: musicProbability, detected: detectedBand, activity: activity, layout: layout, lm: lm, packetRate: packetRate, size: size, maximum: budget)
         next.lastCodedHeader = PacketHeader(toc: packet[0])
         if suppress { next.finalRange = 0; self = next; return [packet[0]&0xfc] }
         self = next
@@ -373,7 +374,7 @@ public struct OpusEncoder: Sendable {
                 result[i] = y
             }
         } else {
-            let coefficient: Float = 18.9/Float(sampleRate)
+            let coefficient: Float = (Float(6.3)*3)/Float(sampleRate)
             for i in result.indices {
                 let s = 2*(i%channels), x = input[i]
                 result[i] = x-highpass[s]
@@ -383,9 +384,9 @@ public struct OpusEncoder: Sendable {
         return result
     }
 
-    private mutating func encodeAudio(_ samples: [Float], width: Float, music: Float?, detected: Int?, activity: Bool?, layout: PacketHeader?, lm: Int, size: Int, maximum: Int) throws -> [UInt8] {
+    private mutating func encodeAudio(_ samples: [Float], width: Float, music: Float?, detected: Int?, activity: Bool?, layout: PacketHeader?, lm: Int, packetRate: Int?, size: Int, maximum: Int) throws -> [UInt8] {
         let frequency = 400 >> lm
-        let actualRate = variableBitrate ? bitrate : min(bitrate+frequency*4, size*8*frequency)
+        let actualRate = packetRate ?? (variableBitrate ? bitrate : min(bitrate+frequency*4, size*8*frequency))
         let control = EncoderRate(frameRate: frequency, bitrate: actualRate, vbr: variableBitrate,
                                   complexity: complexity, loss: expectedLossPercent)
         let voiceEstimate: Int
@@ -637,7 +638,8 @@ public struct OpusEncoder: Sendable {
         let m = 1 << lm, n = geometry.shortSize*m, up = geometry.rate/sampleRate, c = codedChannels ?? channels
         let edges = geometry.edges, bands = firstBand..<end
         let threshold = 1/Float(1 << (inputPrecision ?? lsbDepth))
-        let silent = pcm.allSatisfy { abs($0) <= threshold } && overlap.prefix(c).allSatisfy { $0.allSatisfy { abs($0) <= 32768*threshold } }
+        let silent = overlapPeak <= threshold && pcm.allSatisfy { abs($0) <= threshold }
+        overlapPeak = pcm.suffix(c*geometry.window.count/up).reduce(Float.zero) { max($0,abs($1)) }
         var spectrum = [[Float]](), target = energies, amplitudes = energies
         var time = [[Float]]()
         for ch in 0..<c {
@@ -925,7 +927,7 @@ extension OpusEncoder {
     }
 
     @_spi(CCompatibility) public static var storageWords: Int {
-        let analysisWords = 13+2*SILKEncodedFrame.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
+        let analysisWords = 14+2*SILKEncodedFrame.storageWords+2*(SILKAnalysisBuffer.capacity+2+17+1+SILKNoiseQuantizer.storageWords+4)+7
         #if DRED
         return analysisWords+SILKStereoAnalysis.storageWords+6+TonalityAnalysis.storageWords+1+(2*(SILKResampler.encoderStorageWords+SILKVoiceActivity.storageWords)+13)+CELTPrefilter.storageWords+27+84+240+2+2+960+1+1+RedundancyEncoder.storageWords
         #else
@@ -989,7 +991,7 @@ extension OpusEncoder {
         }
         #endif
         data += [peakSignalEnergy.bitPattern, useSpeechDTX ? 1 : 0, UInt32(speech.quietFrames[0]), UInt32(speech.quietFrames[1])]
-        data.append(celtRange)
+        data += [celtRange,overlapPeak.bitPattern]
         data += [speech.fecEnabled ? 1 : 0,UInt32(speech.fecBits),speech.switchAllowed ? 1 : 0,UInt32(speech.timeSinceSwitchAllowed)]
         for pending in speech.pendingFEC {
             data += pending?.words ?? [UInt32](repeating: 0,count: SILKEncodedFrame.storageWords)
@@ -1098,7 +1100,7 @@ extension OpusEncoder {
         #endif
         peakSignalEnergy = Float(bitPattern: words[cursor]); useSpeechDTX = words[cursor+1] != 0
         speech.quietFrames = [Int(words[cursor+2]), Int(words[cursor+3])]; cursor += 4
-        celtRange = words[cursor]; cursor += 1
+        celtRange = words[cursor]; overlapPeak = Float(bitPattern: words[cursor+1]); cursor += 2
         speech.fecEnabled = words[cursor] != 0; speech.fecBits = Int(words[cursor+1])
         speech.switchAllowed = words[cursor+2] != 0; speech.timeSinceSwitchAllowed = Int(words[cursor+3]); cursor += 4
         for ch in 0..<2 {
@@ -1129,6 +1131,7 @@ extension OpusEncoder {
         for values in [energyError, energies, overlap[0], overlap[1], emphasis] {
             words += values.map(\.bitPattern)
         }
+        words.append(overlapPeak.bitPattern)
         words += prefilter.archive()
         return words
     }
@@ -1147,7 +1150,8 @@ extension OpusEncoder {
         energies = read(2*geometry.bands)
         overlap = [read(geometry.window.count),read(geometry.window.count)]
         emphasis = read(2)
-        prefilter = CELTPrefilter(words.baseAddress!+offset)
+        overlapPeak = Float(bitPattern: words[offset])
+        prefilter = CELTPrefilter(words.baseAddress!+offset+1)
     }
 }
 #endif

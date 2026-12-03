@@ -29,6 +29,8 @@ With `--mode-bandwidths`, the same generator explicitly selects wideband for SIL
 
 `dtx.c` checks the public DTX flag, packet suppression, zero entropy range on suppressed packets and independent copies of live state. The 2,400 decisions cover 10 and 20 ms frames, mono and stereo, 8, 16 and 48 kHz, and complexities 0 and 10. Each sequence moves from loud noise through silence and low-level noise back to active input. The Swift tests replay the same seed against bundled decisions.
 
+The long-duration restricted-low-delay corpus uses five repetitions of the seed-42 stereo PCM at 96 kbit/s. It compares 706 packets and final entropy ranges across 40, 60, 80, 100 and 120 ms with CBR and VBR, including the zero-padded final packet in each stream.
+
 ## Upstream cases
 
 Names in the Swift column refer to XCTest methods or groups in `Tests/OpusTests`. A partial entry means at least one upstream assertion, input combination, or configuration still needs translation.
