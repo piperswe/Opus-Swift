@@ -102,3 +102,38 @@ with tempfile.TemporaryDirectory() as directory:
             if a != b or a[0]:
                 raise SystemExit(f"Demo transcript differs for {flags}: {a} vs {b}")
 print("Ten encoder and loopback bitrate transcripts match")
+
+# The demo skips its range comparison after loss and on the first record.
+# The conformance job also checks the first record against its supplied range.
+with tempfile.TemporaryDirectory() as directory:
+    import os
+
+    work = pathlib.Path(directory)
+    source = corpus.read_bytes()
+    first, expected = struct.unpack_from(">II", source)
+    second, next_range = struct.unpack_from(">II", source, 8+first)
+    one = source[:8+first]
+    two = source[8+first:16+first+second]
+    def change_range(record, expected_range):
+        return record[:4]+struct.pack(">I", expected_range ^ 1)+record[8:]
+    cases = [change_range(one, expected), one+change_range(two, next_range),
+             one+bytes(8)+change_range(two, next_range), one+bytes(3),
+             one+struct.pack(">I", 1501), one+struct.pack(">I", 0xffffffff),
+             one+struct.pack(">II", 3, 0)+bytes(2),
+             struct.pack(">II", 1, 0)+bytes([3])+one]
+    for index, data in enumerate(cases):
+        stream = work / "input.bit"
+        stream.write_bytes(data)
+        results = []
+        for impl, name in [(reference, "C"), (swift, "Swift")]:
+            pcm = work / f"{name}.pcm"
+            result = run(impl / "opus_demo", "-d", "48000", "2", stream, pcm)
+            results.append((*result, pcm.stat().st_size))
+        if results[0] != results[1]:
+            raise SystemExit(f"Decoder record case {index}: C {results[0]}, Swift {results[1]}")
+    stream.write_bytes(change_range(one, expected))
+    result = subprocess.run([swift / "opus_demo", "-d", "48000", "2", stream, work / "strict.pcm"],
+                            capture_output=True, env=dict(os.environ, OPUS_CHECK_FIRST_RANGE="1"))
+    if result.returncode == 0 or b"mismatch between encoder and decoder in frame 0" not in result.stderr:
+        raise SystemExit("Vector verification did not reject the first packet's incorrect final range")
+print("Eight decoder record, range and exit comparisons passed")

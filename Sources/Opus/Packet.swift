@@ -1,9 +1,23 @@
 // Derived from libopus 1.5.2, src/opus.c and src/opus_decoder.c.
 // Copyright Xiph.Org Foundation and contributors. See LICENSE.
 
-public enum OpusError: Int32, Error, Sendable {
+public enum OpusError: Int32, Error, Sendable, CustomStringConvertible {
     case badArgument = -1, bufferTooSmall = -2, internalError = -3
     case invalidPacket = -4, unimplemented = -5, invalidState = -6, allocationFailure = -7
+
+    @_spi(CCompatibility) public var staticMessage: StaticString {
+        switch self {
+        case .badArgument: "invalid argument"
+        case .bufferTooSmall: "buffer too small"
+        case .internalError: "internal error"
+        case .invalidPacket: "corrupted stream"
+        case .unimplemented: "request not implemented"
+        case .invalidState: "invalid state"
+        case .allocationFailure: "memory allocation failed"
+        }
+    }
+
+    public var description: String { staticMessage.description }
 }
 
 public enum OpusMode: Sendable { case silk, hybrid, celt }

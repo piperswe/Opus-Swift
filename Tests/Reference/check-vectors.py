@@ -2,6 +2,7 @@
 import argparse
 import concurrent.futures
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,7 +24,8 @@ def check(case):
     prefix = args.vectors / f"testvector{index:02}"
     with tempfile.TemporaryDirectory() as tmp:
         pcm = Path(tmp) / "output.pcm"
-        subprocess.run([args.decoder, "-d", str(rate), str(channels), prefix.with_suffix(".bit"), pcm], check=True)
+        subprocess.run([args.decoder, "-d", str(rate), str(channels), prefix.with_suffix(".bit"), pcm],
+                       env=dict(os.environ, OPUS_CHECK_FIRST_RANGE="1"), check=True)
         flags = (["-s"] if channels == 2 else []) + ["-r", str(rate)]
         for suffix in (".dec", "m.dec"):
             result = subprocess.run([args.compare, *flags, str(prefix) + suffix, pcm], capture_output=True, text=True)

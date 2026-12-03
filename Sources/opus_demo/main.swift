@@ -5,9 +5,21 @@ import OpusNeural
 import OpusLossGen
 #endif
 
-private struct DemoError: Error, CustomStringConvertible {
-    var description: String
-    init(_ message: String) { description = message }
+private func inputData(_ path: String) throws -> Data {
+    do { return try Data(contentsOf: URL(fileURLWithPath: path),options: .mappedIfSafe) }
+    catch { throw DemoError("Could not open input file \(path)") }
+}
+
+private func openOutput(_ path: String) throws -> FileHandle {
+    let url = URL(fileURLWithPath: path)
+    do {
+        if !FileManager.default.fileExists(atPath: path) {
+            guard FileManager.default.createFile(atPath: path,contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        }
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: 0)
+        return handle
+    } catch { throw DemoError("Could not open output file \(path)") }
 }
 
 private struct Transmission {
@@ -26,12 +38,13 @@ private struct Transmission {
     private var random = DemoRandom(seed: 1)
     private var index = 0, missing = 0
     private(set) var checkRange = false
+    private let checkFirstRange = ProcessInfo.processInfo.environment["OPUS_CHECK_FIRST_RANGE"] == "1"
     private(set) var failedSamples = 0
 
     mutating func nextRandom() -> Int { random.next() }
 
     mutating func loadTrace(_ path: String) throws {
-        let text = try String(contentsOfFile: path, encoding: .utf8)
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { throw DemoError("failed to open loss file \(path)") }
         trace = try text.split(whereSeparator: { $0.isWhitespace }).map {
             guard let n = Int($0) else { throw OpusError.badArgument }
             return n != 0
@@ -51,7 +64,7 @@ private struct Transmission {
         }
         failedSamples = 0
         index += 1
-        checkRange = !lost && !packet.isEmpty && missing == 0
+        checkRange = !lost && !packet.isEmpty && missing == 0 && (index > 1 || checkFirstRange)
         if lost || packet.isEmpty { missing += 1; return [] }
         let duration = decoder.lastPacketDuration
         var pcm = [Int16]()
@@ -60,61 +73,75 @@ private struct Transmission {
             failedSamples = missing
         }
         if missing > 0 && duration > 0 {
-            let fec = try OpusPacket(packet).hasInBandFEC
+            let fec = (try? OpusPacket(packet).hasInBandFEC) ?? (PacketHeader(toc: packet[0]).mode != .celt)
             #if DRED
-            let redundancy = try OpusRedundancy.parse(packet, maximumSamples: min(48000, missing*duration),
+            let redundancy = try? OpusRedundancy.parse(packet, maximumSamples: min(48000, missing*duration),
                                                        sampleRate: decoder.sampleRate)
             #endif
             for distance in (1...missing).reversed() {
-                if distance == 1 && fec {
-                    pcm += try decoder.recoverInt16(samples: duration, from: packet)
-                    continue
+                do {
+                    if distance == 1 && fec {
+                        pcm += try decoder.recoverInt16(samples: duration, from: packet)
+                        continue
+                    }
+                    #if DRED
+                    if let redundancy, redundancy.sampleCount > 0 {
+                        let recovered = try decoder.recoverFloat(samples: duration, redundancy: redundancy, offset: distance*duration)
+                        pcm += recovered.map { Int16(clamping: Int((max(-1,min(1,$0))*32768).rounded(.toNearestOrEven))) }
+                        continue
+                    }
+                    #endif
+                    pcm += try decoder.recoverInt16(samples: duration)
+                } catch let error as OpusError {
+                    failedSamples -= Int(error.rawValue)
+                    report("error decoding frame: \(error)")
                 }
-                #if DRED
-                if let redundancy, redundancy.sampleCount > 0 {
-                    let recovered = try decoder.recoverFloat(samples: duration, redundancy: redundancy, offset: distance*duration)
-                    pcm += recovered.map { Int16(clamping: Int((max(-1,min(1,$0))*32768).rounded(.toNearestOrEven))) }
-                    continue
-                }
-                #endif
-                pcm += try decoder.recoverInt16(samples: duration)
             }
         }
         missing = 0
-        pcm += try decoder.decodeInt16(packet)
+        do { pcm += try decoder.decodeInt16(packet) }
+        catch let error as OpusError {
+            failedSamples -= Int(error.rawValue)
+            report("error decoding frame: \(error)")
+        }
         return pcm
     }
+    func validateRange(_ expected: UInt32, actual: UInt32, frame: Int) throws {
+        if checkRange && expected != 0 && actual != expected {
+            throw DemoError(String(format: "Error: Range coder state mismatch between encoder and decoder in frame %d: 0x%8x vs 0x%8x",
+                                   frame,expected,actual))
+        }
+    }
+
 }
 
 private func decode(_ args: [String]) throws {
-    guard args.count >= 5, args[0] == "-d", let rate = Int(args[1]), let channels = Int(args[2]) else {
-        throw DemoError("Usage: opus_demo -d RATE CHANNELS [options] INPUT OUTPUT")
-    }
+    guard args.count >= 5 else { throw DemoError(DemoArguments.usage) }
+    let rate = Int(args[1]) ?? 0, channels = Int(args[2]) ?? 0
+    try DemoArguments.validate(rate: rate,channels: channels)
     var decoder = try OpusDecoder(sampleRate: rate, channels: channels)
     var transmission = Transmission(), options = args[3..<args.count-2]
     var fec = false
     while let key = options.popFirst() {
         if key == "-inbandfec" { fec = true; continue }
-        guard let value = options.popFirst() else { throw OpusError.badArgument }
+        let encoderOptions = ["-cbr","-cvbr","-bandwidth","-framesize","-max_payload","-complexity","-forcemono",
+                              "-delayed-decision","-dtx","-sweep","-sweep_max","-random_fec","-random_framesize"]
+        if encoderOptions.contains(key) || ModeSetting.schedule(key) != nil { throw DemoError("option \(key) is only for encoding") }
+        let value = options.popFirst() ?? ""
         switch key {
         #if LossGen
         case "-sim_loss": try transmission.simulate(value)
         #endif
         case "-lossfile": try transmission.loadTrace(value)
         case "-loss": guard let n = Int(value) else { throw OpusError.badArgument }; transmission.lossPercent = n
-        case "-dec_complexity": guard let n = Int(value) else { throw OpusError.badArgument }; try decoder.setComplexity(n)
+        case "-dec_complexity": guard let n = Int(value) else { throw OpusError.badArgument }; try? decoder.setComplexity(n)
         case "-dred": guard Int(value) != nil else { throw OpusError.badArgument }
-        default: throw DemoError("Unsupported decoder option " + key)
+        default: throw DemoArguments.unknown(key)
         }
     }
-    let input = try Data(contentsOf: URL(fileURLWithPath: args[args.count-2]), options: .mappedIfSafe)
-    let url = URL(fileURLWithPath: args.last!)
-    if !FileManager.default.fileExists(atPath: url.path) {
-        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
-    }
-    let output = try FileHandle(forWritingTo: url)
+    let input = try inputData(args[args.count-2])
+    let output = try openOutput(args.last!)
     defer { try? output.close() }
-    try output.truncate(atOffset: 0)
     report("Decoding with \(rate) Hz output (\(channels) channels)")
     var statistics = BitrateStatistics(sampleRate: rate,inBandFEC: fec)
     var offset = 0, packet = 0
@@ -122,21 +149,24 @@ private func decode(_ args: [String]) throws {
         input[i..<i+4].reduce(0) { $0 << 8 | UInt32($1) }
     }
     while offset < input.count {
-        guard input.count-offset >= 8 else { break }
-        let length = Int(word(at: offset)), expected = word(at: offset+4)
-        offset += 8
-        if length > 1500 || length > input.count-offset {
-            let message = length > 1500 ? "Invalid payload length: " + String(Int32(bitPattern: UInt32(length))) :
-                "Ran out of input, expecting " + String(length) + " bytes got " + String(input.count-offset)
-            FileHandle.standardError.write(Data((message+"\n").utf8))
+        guard input.count-offset >= 4 else { break }
+        let length = Int(Int32(bitPattern: word(at: offset)))
+        offset += 4
+        guard (0...1500).contains(length) else {
+            report("Invalid payload length: \(length)")
+            break
+        }
+        guard input.count-offset >= 4 else { break }
+        let expected = word(at: offset)
+        offset += 4
+        if length > input.count-offset {
+            report("Ran out of input, expecting \(length) bytes got \(input.count-offset)")
             break
         }
         let pcm = try transmission.receive(Array(input[offset..<offset+length]), decoder: &decoder)
-        guard !transmission.checkRange || expected == 0 || decoder.finalRange == expected else {
-            throw DemoError("Final range mismatch at packet \(packet): expected \(expected), decoded \(decoder.finalRange)")
-        }
         let bytes = pcm.map { $0.littleEndian }.withUnsafeBytes { Data($0) }
         try output.write(contentsOf: bytes)
+        try transmission.validateRange(expected,actual: decoder.finalRange,frame: packet)
         statistics.record(bytes: length,samples: pcm.count/channels-transmission.failedSamples)
         offset += length; packet += 1
     }
@@ -148,12 +178,16 @@ private func encode(_ arguments: [String]) throws {
     let writePackets = args.first == "-e"
     if writePackets { args = args.dropFirst() }
     let apps: [String:OpusApplication] = ["restricted-lowdelay":.restrictedLowDelay,"voip":.voice,"audio":.audio]
-    guard args.count >= 6, let app = args.popFirst().flatMap({ apps[$0] }),
-          let rate = args.popFirst().flatMap(Int.init), let channels = args.popFirst().flatMap(Int.init),
-          let bitrate = args.popFirst().flatMap(Int.init) else {
-        throw DemoError("Usage: opus_demo [-e] {voip|audio|restricted-lowdelay} RATE CHANNELS BITRATE [-cbr] [-framesize MS] [-max_payload BYTES] INPUT OUTPUT")
-    }
-    var encoder = try OpusEncoder(sampleRate: rate,channels: channels,bitrate: bitrate,application: app)
+    guard args.count >= 6 else { throw DemoError(DemoArguments.usage) }
+    let name = args.removeFirst()
+    guard let app = apps[name] else { throw DemoError("unknown application: \(name)\n"+DemoArguments.usage) }
+    let rate = Int(args.removeFirst()) ?? 0, channels = Int(args.removeFirst()) ?? 0
+    try DemoArguments.validate(rate: rate,channels: channels)
+    let bitrate = Int(Int32(args.removeFirst()) ?? 0)
+    var encoder = try OpusEncoder(sampleRate: rate,channels: channels,application: app)
+    try encoder.setRateControl(.automatic)
+    if bitrate == -1 { try encoder.setRateControl(.maximum) }
+    else if bitrate > 0 { try encoder.setBitrate(bitrate) }
     var decoder = try OpusDecoder(sampleRate: rate,channels: channels)
     try encoder.setComplexity(10)
     encoder.variableBitrate = true
@@ -167,7 +201,8 @@ private func encode(_ arguments: [String]) throws {
         switch option {
         case "-bandwidth":
             let values: [String:OpusBandwidth] = ["NB":.narrow,"MB":.medium,"WB":.wide,"SWB":.superwide,"FB":.full]
-            guard let name = args.popFirst(), let band = values[name] else { throw OpusError.badArgument }
+            let name = String(args.removeFirst())
+            guard let band = values[name] else { throw DemoError("Unknown bandwidth \(name). Supported are NB, MB, WB, SWB, FB.") }
             encoder.requestedBandwidth = band
         case "-sweep", "-sweep_max":
             guard let value = args.popFirst().flatMap(Int32.init) else { throw OpusError.badArgument }
@@ -179,7 +214,7 @@ private func encode(_ arguments: [String]) throws {
         case "-forcemono": try encoder.setForcedChannels(1)
         case "-complexity":
             guard let n = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
-            try encoder.setComplexity(n)
+            try? encoder.setComplexity(n)
         case "-cbr": encoder.variableBitrate = false
         case "-cvbr": encoder.constrainedVariableBitrate = true
         case "-inbandfec": encoder.inBandFEC = true
@@ -193,40 +228,45 @@ private func encode(_ arguments: [String]) throws {
             try transmission.loadTrace(path)
         case "-loss":
             guard let value = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
-            try encoder.setExpectedLossPercent(value)
+            try? encoder.setExpectedLossPercent(value)
             transmission.lossPercent = value
-        case "-dec_complexity" where !writePackets:
+        case "-dec_complexity":
+            if writePackets { throw DemoError("option -dec_complexity is only for decoding") }
             guard let complexity = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
-            try decoder.setComplexity(complexity)
+            try? decoder.setComplexity(complexity)
         case "-dred":
             guard let duration = args.popFirst().flatMap(Int.init) else { throw OpusError.badArgument }
             #if DRED
             if duration > 0 { try? encoder.setRedundancyDuration(duration) }
             #endif
         case "-framesize":
-            guard let ms = args.popFirst().flatMap(Double.init), [2.5,5,10,20,40,60,80,100,120].contains(ms) else { throw OpusError.badArgument }
+            let text = args.removeFirst()
+            guard ["2.5","5","10","20","40","60","80","100","120"].contains(text), let ms = Double(text) else {
+                throw DemoError("Unsupported frame size: \(text) ms. Supported are 2.5, 5, 10, 20, 40, 60, 80, 100, 120.")
+            }
             size = Int(Double(rate)*ms/1000)
         case "-max_payload":
-            guard let bytes = args.popFirst().flatMap(Int.init), (1...1500).contains(bytes) else { throw OpusError.badArgument }
-            capacity = bytes
-        default: throw DemoError("Unsupported encoder option")
+            capacity = Int(args.removeFirst()) ?? 0
+        default: throw DemoArguments.unknown(option)
         }
     }
     guard args.count == 2 else { throw OpusError.badArgument }
-    let input = try Data(contentsOf: URL(fileURLWithPath: args.first!),options: .mappedIfSafe)
-    let outputURL = URL(fileURLWithPath: args.last!)
-    var output = Data(), cursor = 0
+    guard (0...1500).contains(capacity) else { throw DemoError("max_payload_bytes must be between 0 and 1500") }
+    let input = try inputData(args.first!)
+    var cursor = 0
     let frames = input.count/(2*channels)
     if !schedule.isEmpty {
         report("File size is \(input.count) bytes")
         report("Switching mode every \(frames/schedule.count) samples")
     }
+    let output = try openOutput(args.last!)
+    defer { try? output.close() }
     let names: [OpusBandwidth:String] = [.narrow:"narrowband",.medium:"mediumband",.wide:"wideband",
                                          .superwide:"superwideband",.full:"fullband"]
     let band = encoder.requestedBandwidth.flatMap { names[$0] } ?? "auto bandwidth"
     report(String(format: "Encoding %d Hz input at %.3f kb/s in %@ with %d-sample frames.",rate,Double(bitrate)*0.001,band,size))
     var statistics = BitrateStatistics(sampleRate: rate,inBandFEC: encoder.inBandFEC)
-    var modeIndex = 0, modeFrames = 0, pendingSize: Int?
+    var modeIndex = 0, modeFrames = 0, packetIndex = 0, pendingSize: Int?
     var skip = encoder.lookahead*channels, written = 0
     repeat {
         if let pending = pendingSize { size = pending; pendingSize = nil }
@@ -257,23 +297,27 @@ private func encode(_ arguments: [String]) throws {
             let k = (cursor*channels+i)*2
             pcm[i] = Int16(bitPattern: UInt16(input[k]) | UInt16(input[k+1]) << 8)
         }
-        let packet = try encoder.encode(pcm,maximumBytes: capacity)
+        let packet: [UInt8]
+        do { packet = try encoder.encode(pcm,maximumBytes: capacity) }
+        catch let err as OpusError { throw DemoError("opus_encode() returned \(err.rawValue)") }
         var samplesProcessed = size
         if writePackets {
+            var record = Data()
             for value in [UInt32(packet.count),encoder.finalRange] {
-                withUnsafeBytes(of: value.bigEndian) { output.append(contentsOf: $0) }
+                withUnsafeBytes(of: value.bigEndian) { record.append(contentsOf: $0) }
             }
-            output.append(contentsOf: packet)
+            record.append(contentsOf: packet)
+            try output.write(contentsOf: record)
         } else {
             let decoded = try transmission.receive(packet, decoder: &decoder)
             samplesProcessed = min(decoded.count/channels,frames-written/channels)-transmission.failedSamples
             let unused = min(skip,decoded.count)
             skip -= unused
             let keep = min(decoded.count-unused,frames*channels-written)
-            for sample in decoded[unused..<unused+keep] {
-                withUnsafeBytes(of: sample.littleEndian) { output.append(contentsOf: $0) }
-            }
+            let samples = decoded[unused..<unused+keep].map { $0.littleEndian }
+            try samples.withUnsafeBytes { try output.write(contentsOf: Data($0)) }
             written += keep
+            try transmission.validateRange(encoder.finalRange,actual: decoder.finalRange,frame: packetIndex)
         }
         var energy = 0.0
         let consumed = min(size*channels,pcm.count)
@@ -290,11 +334,10 @@ private func encode(_ arguments: [String]) throws {
         if !schedule.isEmpty && modeFrames > frames/schedule.count && modeIndex+1 < schedule.count {
             modeIndex += 1; modeFrames = 0
         }
-        cursor += size
+        cursor += size; packetIndex += 1
         if writePackets && read < window { break }
         if !writePackets && cursor > frames && transmission.trace == nil && transmission.lossPercent == 100 { break }
     } while writePackets ? cursor <= frames : written < frames*channels
-    try output.write(to: outputURL)
     statistics.finish(encoderFrameSize: delayed ? 96000 : size)
 }
 
